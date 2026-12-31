@@ -50,6 +50,61 @@ This is a modified build of the last open-source Sun-Panel release, v1.3.0
    - Notes are stored in the database, scoped to the logged-in user, and
      are not shown in public visit mode.
 
+5. **Icon colour tools （取色）**
+   - Style settings → icon background colour: pick one colour (e.g. white)
+     for every icon tile that still uses the default background, plus a
+     global opacity slider (0–100%). Title text automatically turns black
+     on light backgrounds and white on dark ones.
+   - Per icon, the editor has an opacity slider and three colour tools:
+     - **自动取色 (auto colour)**: one click sets the tile background to the
+       icon's dominant colour.
+     - **提取色板 (extract palette)**: samples the icon and shows up to 10
+       similar colours to pick from.
+     - **吸色管 (eyedropper)**: pick any colour on screen with the
+       browser EyeDropper API (falls back to palette extraction where the
+       browser does not support it).
+   - Low-resolution favicons (16/32 px) are no longer stretched to the full
+     tile, so they stay sharp; large icons still fill the tile.
+
+6. **More icon sources**
+   - “Get icon” lists every verified candidate (site-declared icons and
+     `/favicon.ico` first; DuckDuckGo/Google only when the site itself has
+     no usable icon) and lets you choose. Broken icons and third-party
+     placeholder images are filtered out.
+   - Online icon search in the editor: 菜鸟图标 (icon.sucai999.com),
+     Iconify and Icons8, plus 24 bundled common icons that work offline.
+     Selected icons are saved locally. Check each icon's own licence;
+     Icons8 free use requires attribution.
+
+7. **Managing many bookmarks**
+   - In-site search dropdown under the search box (title, description,
+     URL, group and alternate links; arrow keys + Enter).
+   - Multi-select mode per group with batch delete.
+   - Drag groups by long-pressing the group title to reorder them.
+   - Long titles clamp to two lines so the grid stays aligned.
+   - “图片清理” system app: one-click removal of uploaded images no longer
+     referenced by any bookmark, group, avatar, wallpaper, config or note
+     (admins also clean orphan files).
+
+8. **Custom search engines**
+   - Add/edit/delete search engines with a `%s` URL and optional icon,
+     presets included, per user.
+
+9. **Login sessions**
+   - Sessions are stored in the database (hashed) with a 30-day sliding
+     expiry, so restarting or updating the container no longer logs you out.
+
+10. **Deployment**
+    - Host port 5666 → container 3002.
+    - GHCR image `ghcr.io/moxia88/sun-panel-moxia:latest`, rebuilt by
+      GitHub Actions on every push to `main`
+      (`docker-compose.ghcr.yml`).
+    - Offline package in Releases: prebuilt frontend, static linux/amd64
+      binary and vendored Go dependencies; `Dockerfile.offline` is
+      `FROM scratch` and pulls/downloads nothing.
+    - Note: `docker pull hslr/sun-panel` is the upstream author's official
+      image and does not contain these modifications.
+
 ## Run with Docker Compose
 
 ```bash
