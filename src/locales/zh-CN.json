@@ -207,7 +207,8 @@
     "warning": "警告",
     "yes": "是",
     "backgroundOpacity": "背景不透明度",
-    "search": "搜索"
+    "search": "搜索",
+    "fontColor": "字体颜色"
   },
   "deskModule": {
     "clock": {
