@@ -1,0 +1,327 @@
+<script setup lang="ts">
+import { NButton, NColorPicker, NInput, NRadio, NSlider, NUpload } from 'naive-ui'
+import type { UploadFileInfo } from 'naive-ui'
+import { computed, defineProps, ref } from 'vue'
+import { useMessage } from 'naive-ui'
+import { downloadSiteFavicon, saveSucaiIcon, searchIcons8Icons, searchSucaiIcons } from '@/api/panel/itemIcon'
+import type { SucaiIcon } from '@/api/panel/itemIcon'
+import { ItemIcon } from '@/components/common'
+import { commonIconUrl } from '@/utils/commonIcons'
+import { useAuthStore } from '@/store'
+import { apiRespErrMsg } from '@/utils/request/apiMessage'
+import { colorOpacityPercent, withOpacity } from '@/utils/iconBackground'
+
+const props = defineProps<{
+  itemIcon: Panel.ItemIcon | null
+}>()
+const emit = defineEmits<{
+  (e: 'update:itemIcon', visible: Panel.ItemIcon): void // 定义修改父组件（prop内）的值的事件
+}>()
+const authStore = useAuthStore()
+const ms = useMessage()
+
+// 默认图标背景色
+const defautSwatchesBackground = [
+  '#00000000',
+  '#000000',
+  '#ffffff',
+  '#18A058',
+  '#2080F0',
+  '#F0A020',
+  'rgba(208, 48, 80, 1)',
+  '#C418D1FF',
+]
+
+const initData: Panel.ItemIcon = {
+  itemType: 2,
+  backgroundColor: '#2a2a2a6b',
+}
+
+const itemIconInfo = computed({
+  get() {
+    const v = {
+      ...initData,
+      ...props.itemIcon,
+      backgroundColor: props.itemIcon?.backgroundColor || initData.backgroundColor,
+    }
+    return v
+  },
+  set() {
+    handleChange()
+  },
+})
+
+function handleIconTypeRadioChange(type: number) {
+  // checkedValueRef.value = type
+  itemIconInfo.value.itemType = type
+  handleChange()
+}
+
+const commonIcons = [
+  'mdi:home', 'mdi:web', 'mdi:bookmark', 'mdi:star', 'mdi:folder', 'mdi:cloud', 'mdi:server', 'mdi:database',
+  'mdi:code-tags', 'mdi:console', 'mdi:music', 'mdi:play-circle', 'mdi:image', 'mdi:email', 'mdi:message', 'mdi:cart',
+  'mdi:book-open-variant', 'mdi:newspaper', 'mdi:gamepad-variant', 'mdi:cog', 'mdi:shield-check', 'mdi:download', 'mdi:upload', 'mdi:link-variant',
+]
+
+function handleSelectCommonIcon(icon: string) {
+  itemIconInfo.value.itemType = 3
+  itemIconInfo.value.text = icon
+  handleChange()
+}
+
+const iconSearchSource = ref<'sucai' | 'iconify' | 'icons8'>('sucai')
+const sucaiKeyword = ref('')
+interface IconSearchResult { id: string, title: string, preview: string, source: 'sucai' | 'iconify' | 'icons8' }
+const sucaiIcons = ref<IconSearchResult[]>([])
+const sucaiLoading = ref(false)
+const sucaiSavingId = ref('')
+
+async function handleSearchSucai() {
+  const keyword = sucaiKeyword.value.trim()
+  if (!keyword || sucaiLoading.value)
+    return
+  sucaiLoading.value = true
+  try {
+    if (iconSearchSource.value === 'iconify') {
+      const resp = await fetch(`https://api.iconify.design/search?query=${encodeURIComponent(keyword)}&limit=64`)
+      const data = await resp.json()
+      sucaiIcons.value = (data.icons || []).map((name: string) => {
+        const [prefix, iconName] = name.split(':')
+        return { id: name, title: name, preview: `https://api.iconify.design/${prefix}/${iconName}.svg?color=%23ffffff`, source: 'iconify' as const }
+      })
+    }
+    else {
+      const searchFn = iconSearchSource.value === 'icons8' ? searchIcons8Icons : searchSucaiIcons
+      const { code, data, msg } = await searchFn<{ list: SucaiIcon[] }>(keyword)
+      if (code === 0)
+        sucaiIcons.value = (data.list || []).map(icon => ({ ...icon, source: iconSearchSource.value as 'sucai' | 'icons8' }))
+      else
+        ms.error(msg || 'search failed')
+    }
+  }
+  catch {
+    ms.error('search failed')
+  }
+  finally {
+    sucaiLoading.value = false
+  }
+}
+
+async function handleSelectSucaiIcon(icon: IconSearchResult) {
+  if (sucaiSavingId.value)
+    return
+  sucaiSavingId.value = icon.id
+  try {
+    const { code, data, msg } = icon.source === 'sucai'
+      ? await saveSucaiIcon<{ iconUrl: string }>(icon.id)
+      : await downloadSiteFavicon<{ iconUrl: string }>(icon.preview)
+    if (code === 0 && data.iconUrl) {
+      itemIconInfo.value.itemType = 2
+      itemIconInfo.value.src = data.iconUrl
+      handleChange()
+    }
+    else {
+      ms.error(msg || 'save failed')
+    }
+  }
+  catch {
+    ms.error('save failed')
+  }
+  finally {
+    sucaiSavingId.value = ''
+  }
+}
+
+function handleChange() {
+  emit('update:itemIcon', itemIconInfo.value || null)
+}
+
+const backgroundOpacity = computed({
+  get: () => colorOpacityPercent(itemIconInfo.value.backgroundColor),
+  set: (percent: number) => {
+    itemIconInfo.value.backgroundColor = withOpacity(itemIconInfo.value.backgroundColor, percent)
+    handleChange()
+  },
+})
+
+function handleBackgroundColorChange(value: string) {
+  // Keep the opacity chosen on the slider when only the colour changes.
+  itemIconInfo.value.backgroundColor = withOpacity(value, backgroundOpacity.value)
+  handleChange()
+}
+
+function handleResetBackgroundColor() {
+  itemIconInfo.value.backgroundColor = initData.backgroundColor
+  handleChange()
+}
+
+const handleUploadFinish = ({
+  file,
+  event,
+}: {
+  file: UploadFileInfo
+  event?: ProgressEvent
+}) => {
+  const res = JSON.parse((event?.target as XMLHttpRequest).response)
+  if (res.code === 0) {
+    const imageUrl = res.data.imageUrl
+    itemIconInfo.value.src = imageUrl
+    emit('update:itemIcon', itemIconInfo.value || null)
+  }
+  else {
+    apiRespErrMsg(res)
+    // ms.error(`${t('common.uploadFail')}:${res.msg}`)
+  }
+
+  return file
+}
+</script>
+
+<template>
+  <div>
+    <div class="mb-[10px]">
+      <NRadio
+        :checked="itemIconInfo.itemType === 1 "
+        :value="1"
+        name="iconType"
+        @change="handleIconTypeRadioChange(1)"
+      >
+        {{ $t('common.text') }}
+      </NRadio>
+
+      <NRadio
+        :checked="itemIconInfo.itemType === 2"
+        :value="2"
+        name="iconType"
+        @change="handleIconTypeRadioChange(2)"
+      >
+        {{ $t('common.image') }}
+      </NRadio>
+
+      <NRadio
+        :checked="itemIconInfo.itemType === 3"
+        :value="3"
+        name="iconType"
+        @change="handleIconTypeRadioChange(3)"
+      >
+        {{ $t('iconItem.onlineIcon') }}
+      </NRadio>
+    </div>
+
+    <div class="min-h-[100px]">
+      <div class="flex">
+        <div>
+          <div class="border rounded-2xl bg-slate-200 overflow-hidden rounded-2xl transparent-grid">
+            <ItemIcon :item-icon="itemIconInfo" />
+          </div>
+        </div>
+        <!-- 文字 -->
+        <div class="ml-[20px]">
+          <!-- <NImage :src="model.icon" preview-disabled /> -->
+          <div v-if="itemIconInfo.itemType === 1">
+            <NInput v-model:value="itemIconInfo.text" class="mb-[5px]" size="small" type="text" @input="handleChange" />
+          </div>
+
+          <div v-if="itemIconInfo.itemType === 3">
+            <div>
+              <NInput v-model:value="itemIconInfo.text" class="mb-[5px]" size="small" type="text" :placeholder="$t('iconItem.inputIconName')" @input="handleChange" />
+              <div class="mt-[4px] grid grid-cols-8 gap-[4px]">
+                <button
+                  v-for="icon in commonIcons"
+                  :key="icon"
+                  type="button"
+                  class="flex h-[34px] w-[34px] items-center justify-center rounded-lg border text-[22px] transition hover:border-emerald-500 hover:text-emerald-600"
+                  :class="itemIconInfo.text === icon ? 'border-emerald-500 bg-emerald-50 text-emerald-600' : 'border-slate-200 text-slate-600'"
+                  :title="icon"
+                  @click="handleSelectCommonIcon(icon)"
+                >
+                  <img :src="commonIconUrl(icon)" class="h-[22px] w-[22px]" :alt="icon">
+                </button>
+              </div>
+              <div class="mt-[12px]">
+                <div class="mb-[6px] flex items-center gap-[10px]">
+                  <span class="text-sm font-bold text-slate-600">{{ $t('iconItem.onlineIconSearch') }}</span>
+                  <NRadio :checked="iconSearchSource === 'sucai'" value="sucai" name="iconSearchSource" @change="iconSearchSource = 'sucai'">菜鸟图标</NRadio>
+                  <NRadio :checked="iconSearchSource === 'iconify'" value="iconify" name="iconSearchSource" @change="iconSearchSource = 'iconify'">Iconify</NRadio>
+                  <NRadio :checked="iconSearchSource === 'icons8'" value="icons8" name="iconSearchSource" @change="iconSearchSource = 'icons8'">Icons8</NRadio>
+                </div>
+                <div class="flex gap-[6px]">
+                  <NInput v-model:value="sucaiKeyword" size="small" :placeholder="$t('iconItem.sucaiKeyword')" @keydown.enter.prevent="handleSearchSucai" />
+                  <NButton size="small" type="primary" :loading="sucaiLoading" @click="handleSearchSucai">{{ $t('common.search') }}</NButton>
+                </div>
+                <div v-if="sucaiIcons.length" class="mt-[8px] grid max-h-[220px] grid-cols-8 gap-[4px] overflow-y-auto pr-[2px]">
+                  <button
+                    v-for="icon in sucaiIcons" :key="icon.id" type="button"
+                    class="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-slate-200 bg-slate-700 transition hover:border-emerald-500 disabled:opacity-50"
+                    :title="icon.title" :disabled="!!sucaiSavingId"
+                    @click="handleSelectSucaiIcon(icon)"
+                  >
+                    <img :src="icon.preview" class="h-[26px] w-[26px] object-contain" :alt="icon.title">
+                  </button>
+                </div>
+                <div class="mt-[6px] text-xs text-slate-400">{{ iconSearchSource === 'icons8' ? $t('iconItem.icons8Tip') : $t('iconItem.sucaiTip') }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 图片 -->
+          <div v-if="itemIconInfo.itemType === 2">
+            <NInput v-model:value="itemIconInfo.src" class="mb-[5px] w-full" size="small" type="text" :placeholder="$t('iconItem.inputIconUrlOrUpload')" @input="handleChange" />
+            <NUpload
+              action="/api/file/uploadImg"
+              :show-file-list="false"
+              name="imgfile"
+              :headers="{
+                token: authStore.token as string,
+              }"
+              @finish="handleUploadFinish"
+            >
+              <NButton size="small">
+                {{ $t('iconItem.selectUpload') }}
+              </NButton>
+            </NUpload>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center mt-[10px]">
+        <div class="w-auto text-slate-500 mr-[10px]">
+          {{ $t('common.backgroundColor') }}
+        </div>
+        <div class="w-[150px] flex items-center mr-[10px]">
+          <NColorPicker
+            v-model:value="itemIconInfo.backgroundColor"
+            size="small"
+            :modes="['hex', 'rgb']" show-alpha
+            :swatches="defautSwatchesBackground"
+            @complete="handleBackgroundColorChange"
+            @update-value="handleBackgroundColorChange"
+          />
+        </div>
+        <div class="w-auto text-slate-500 mr-[10px]">
+          {{ $t('common.backgroundOpacity') }}
+        </div>
+        <div class="w-[140px] flex items-center mr-[6px]">
+          <NSlider v-model:value="backgroundOpacity" :min="0" :max="100" :step="1" />
+        </div>
+        <div class="w-[42px] text-slate-500 mr-[10px]">
+          {{ backgroundOpacity }}%
+        </div>
+        <div v-if="itemIconInfo.backgroundColor !== initData.backgroundColor" class="w-auto text-slate-500 mr-[10px] cursor-pointer">
+          <NButton quaternary type="info" @click="handleResetBackgroundColor">
+            {{ $t('common.reset') }}
+          </NButton>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.transparent-grid {
+    background-image: linear-gradient(45deg, #fff 25%, transparent 25%, transparent 75%, #fff 75%),
+                      linear-gradient(45deg, #fff 25%, transparent 25%, transparent 75%, #fff 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 8px 8px;
+}
+</style>

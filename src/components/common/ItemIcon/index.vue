@@ -1,0 +1,112 @@
+<script setup lang="ts">
+import { NAvatar } from 'naive-ui'
+import { computed, ref, watch, withDefaults } from 'vue'
+import { SvgIconOnline } from '@/components/common'
+import { commonIconUrl } from '@/utils/commonIcons'
+
+interface Prop {
+  itemIcon?: Panel.ItemIcon | null
+  size?: number
+  forceBackground?: string
+  fallbackText?: string
+}
+
+const props = withDefaults(defineProps<Prop>(), { size: 70, fallbackText: '' })
+const defaultBackground = '#2a2a2a6b'
+const defaultStyle = computed(() => ({
+  width: `${props.size}px`,
+  height: `${props.size}px`,
+}))
+
+const currentSrc = ref(props.itemIcon?.src || '')
+const imageFailed = ref(false)
+const naturalSize = ref(0)
+
+watch(() => props.itemIcon?.src, (src) => {
+  currentSrc.value = src || ''
+  imageFailed.value = false
+  naturalSize.value = 0
+})
+
+// Many sites only publish a 16x16 or 32x32 favicon; stretching those to the
+// full 70px tile is what makes them look blurry. Cap the upscale instead and
+// centre the icon on its background, while large icons still fill the tile.
+const imageStyle = computed(() => {
+  if (isSvg.value)
+    return { width: '35px', height: '35px' }
+  const natural = naturalSize.value
+  if (!natural)
+    return { width: '100%', height: '100%' }
+  const display = Math.min(props.size, Math.max(28, Math.round(natural * (natural <= 16 ? 2.5 : 1.5))))
+  return { width: `${display}px`, height: `${display}px` }
+})
+
+function handleImageLoad(e: Event) {
+  const img = e.target as HTMLImageElement
+  naturalSize.value = Math.max(img.naturalWidth, img.naturalHeight)
+}
+
+const isSvg = computed(() => {
+  const src = currentSrc.value.toLowerCase()
+  return src.startsWith('data:image/svg') || src.split('?')[0].endsWith('.svg')
+})
+
+const fallbackLetter = computed(() => {
+  const text = (props.fallbackText || props.itemIcon?.text || '?').trim()
+  return Array.from(text)[0] || '?'
+})
+
+function handleImageError() {
+  const src = currentSrc.value
+  // Imported bookmarks use DuckDuckGo first; if that service or icon fails,
+  // try Google's favicon service before giving up to a letter avatar.
+  const duckDuckGo = src.match(/^https:\/\/icons\.duckduckgo\.com\/ip3\/([^/]+)\.ico(?:\?.*)?$/i)
+  if (duckDuckGo) {
+    currentSrc.value = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(decodeURIComponent(duckDuckGo[1]))}&sz=64`
+    return
+  }
+  imageFailed.value = true
+}
+</script>
+
+<template>
+  <div class="item-icon" :style="defaultStyle">
+    <slot>
+      <template v-if="itemIcon">
+        <NAvatar
+          v-if="itemIcon.itemType === 1 || (itemIcon.itemType === 2 && imageFailed)"
+          :size="props.size"
+          :style="{ backgroundColor: (forceBackground ?? itemIcon.backgroundColor) || defaultBackground }"
+        >
+          {{ itemIcon.itemType === 1 ? itemIcon.text : fallbackLetter }}
+        </NAvatar>
+
+        <div
+          v-else-if="itemIcon.itemType === 2"
+          :style="{ backgroundColor: (forceBackground ?? itemIcon.backgroundColor) || defaultBackground, ...defaultStyle }"
+          class="flex items-center justify-center overflow-hidden"
+        >
+          <img
+            :src="currentSrc"
+            class="object-contain"
+            :style="imageStyle"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            @load="handleImageLoad"
+            @error="handleImageError"
+          >
+        </div>
+
+        <NAvatar
+          v-else-if="itemIcon.itemType === 3"
+          :size="props.size"
+          :style="{ backgroundColor: (forceBackground ?? itemIcon.backgroundColor) || defaultBackground }"
+        >
+          <img v-if="commonIconUrl(itemIcon.text)" :src="commonIconUrl(itemIcon.text)" class="h-[35px] w-[35px]" style="filter: invert(1)" :alt="itemIcon.text">
+          <SvgIconOnline v-else style="font-size: 35px;" :icon="itemIcon.text" />
+        </NAvatar>
+      </template>
+      <NAvatar v-else :size="props.size" />
+    </slot>
+  </div>
+</template>
