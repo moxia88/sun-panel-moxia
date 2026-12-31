@@ -71,6 +71,7 @@
       "uploadOrDragText": "点击上传替换图片或拖拽到框内",
       "vague": "模糊",
       "wallpaper": "壁纸",
+      "iconBackgroundColor": "图标背景颜色",
       "iconBackgroundOpacity": "图标背景不透明度",
       "iconBackgroundOpacityTip": "0% 全透明，100% 不透明；只影响使用默认背景的图标，单个图标可在编辑时单独调整"
     },
@@ -147,6 +148,10 @@
     "addSuccess": "添加成功",
     "appName": "Sun-Panel",
     "backgroundColor": "背景颜色",
+    "autoColor": "自动取色",
+    "iconPalette": "图标取色",
+    "extractPalette": "提取色板",
+    "eyeDropper": "吸色管",
     "cancel": "取消",
     "confirm": "确定",
     "continue": "继续",

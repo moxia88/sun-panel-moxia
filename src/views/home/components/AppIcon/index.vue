@@ -25,11 +25,13 @@ const emit = defineEmits<{
   (e: 'switchLinks', event: MouseEvent, item: Panel.ItemInfo): void
 }>()
 
-const defaultBackground = '#2a2a2a6b'
 const panelState = usePanelState()
-const resolvedBackground = computed(() => resolveIconBackground(props.itemInfo?.icon?.backgroundColor, panelState.panelConfig.iconBackgroundOpacity))
+const resolvedBackground = computed(() => resolveIconBackground(props.itemInfo?.icon?.backgroundColor, panelState.panelConfig.iconBackgroundOpacity, panelState.panelConfig.iconBackgroundColor))
 
 const calculateLuminance = (color: string) => {
+  const rgb = color.match(/rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/)
+  if (rgb)
+    return (0.299 * +rgb[1] + 0.587 * +rgb[2] + 0.114 * +rgb[3]) / 255
   const hex = color.replace(/^#/, '')
   const r = parseInt(hex.substring(0, 2), 16)
   const g = parseInt(hex.substring(2, 4), 16)
@@ -46,7 +48,7 @@ const linkTitle = computed(() => {
 })
 
 const textColor = computed(() => {
-  const luminance = calculateLuminance(props.itemInfo?.icon?.backgroundColor || defaultBackground)
+  const luminance = calculateLuminance(resolvedBackground.value)
   return luminance > 0.5 ? 'black' : 'white'
 })
 </script>

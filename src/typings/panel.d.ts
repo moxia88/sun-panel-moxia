@@ -50,6 +50,7 @@ declare namespace Panel {
         iconStyle?:PanelPanelConfigStyleEnum
         iconTextColor?:string
         iconBackgroundOpacity?:number
+        iconBackgroundColor?:string
         iconTextInfoHideDescription?:boolean
         iconTextIconHideTitle?:boolean
         logoText?:string

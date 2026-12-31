@@ -56,11 +56,11 @@ export function withOpacity(color: string | null | undefined, percent: number): 
 
 // The global opacity slider in Style settings applies to icons still using
 // the default tile colour; an icon with its own colour/opacity keeps it.
-export function resolveIconBackground(color?: string | null, globalOpacity?: number): string {
+export function resolveIconBackground(color?: string | null, globalOpacity?: number, globalColor?: string): string {
   const normalized = (color || '').trim().toLowerCase()
   if (!normalized || normalized === DEFAULT_ICON_BACKGROUND) {
     const percent = globalOpacity === undefined ? DEFAULT_ICON_OPACITY : globalOpacity
-    return withOpacity(DEFAULT_ICON_BACKGROUND, percent)
+    return withOpacity(globalColor || DEFAULT_ICON_BACKGROUND, percent)
   }
   return color as string
 }

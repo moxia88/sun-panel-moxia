@@ -13,6 +13,8 @@ const ms = useMessage()
 const showWallpaperInput = ref(false)
 if (panelState.panelConfig.iconBackgroundOpacity === undefined)
   panelState.panelConfig.iconBackgroundOpacity = 42
+if (!panelState.panelConfig.iconBackgroundColor)
+  panelState.panelConfig.iconBackgroundColor = '#2a2a2a'
 
 const isSaveing = ref(false)
 
@@ -164,6 +166,21 @@ function resetPanelConfig() {
         </div>
         <div class="flex items-center mt-[5px]">
           <NSwitch v-model:value="panelState.panelConfig.iconTextIconHideTitle" />
+        </div>
+      </div>
+
+      <div class="mt-[5px]">
+        <div>
+          {{ $t('apps.baseSettings.iconBackgroundColor') }}
+        </div>
+        <div class="flex items-center mt-[5px]">
+          <NColorPicker
+            v-model:value="panelState.panelConfig.iconBackgroundColor"
+            :show-alpha="false"
+            size="small"
+            :modes="['hex']"
+            :swatches="['#ffffff', '#2a2a2a', '#18A058', '#2080F0', '#F0A020']"
+          />
         </div>
       </div>
 

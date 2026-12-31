@@ -71,6 +71,7 @@
       "uploadOrDragText": "Click to upload or drag and drop into the box to replace the image",
       "vague": "Blur",
       "wallpaper": "Wallpaper",
+      "iconBackgroundColor": "Icon background color",
       "iconBackgroundOpacity": "Icon background opacity",
       "iconBackgroundOpacityTip": "0% transparent, 100% opaque. Applies to icons using the default background; individual icons can be adjusted when editing."
     },
@@ -147,6 +148,10 @@
     "addSuccess": "Added successfully",
     "appName": "Sun-Panel",
     "backgroundColor": "Background color",
+    "autoColor": "Auto colour",
+    "iconPalette": "Icon colours",
+    "extractPalette": "Extract palette",
+    "eyeDropper": "Eyedropper",
     "cancel": "Cancel",
     "confirm": "Confirm",
     "continue": "Continue",

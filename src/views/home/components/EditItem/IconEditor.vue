@@ -150,6 +150,139 @@ function handleBackgroundColorChange(value: string) {
   handleChange()
 }
 
+const autoColorLoading = ref(false)
+async function handleAutoBackgroundColor() {
+  const src = itemIconInfo.value.src
+  if (!src)
+    return
+  autoColorLoading.value = true
+  try {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error('load failed'))
+      img.src = src
+    })
+    const size = 48
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(img, 0, 0, size, size)
+    const data = ctx.getImageData(0, 0, size, size).data
+    let r = 0, g = 0, b = 0, w = 0
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3] / 255
+      if (a < 0.5)
+        continue
+      const max = Math.max(data[i], data[i + 1], data[i + 2])
+      const min = Math.min(data[i], data[i + 1], data[i + 2])
+      const sat = max === 0 ? 0 : (max - min) / max
+      const weight = a * (0.25 + sat * sat * 2)
+      r += data[i] * weight
+      g += data[i + 1] * weight
+      b += data[i + 2] * weight
+      w += weight
+    }
+    if (w > 0) {
+      const hex = '#' + [r / w, g / w, b / w].map(v => Math.round(v).toString(16).padStart(2, '0')).join('')
+      itemIconInfo.value.backgroundColor = withOpacity(hex, 100)
+      handleChange()
+    }
+  }
+  catch {
+    // Cross-origin icons may block canvas reads; leave colour unchanged.
+  }
+  finally {
+    autoColorLoading.value = false
+  }
+}
+
+const iconPalette = ref<string[]>([])
+async function loadIconPixels() {
+  const src = itemIconInfo.value.src
+  if (!src)
+    return null
+  const img = new Image()
+  img.crossOrigin = 'anonymous'
+  await new Promise<void>((resolve, reject) => {
+    img.onload = () => resolve()
+    img.onerror = () => reject(new Error('load failed'))
+    img.src = src
+  })
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.drawImage(img, 0, 0, size, size)
+  return ctx.getImageData(0, 0, size, size).data
+}
+
+async function handleExtractPalette() {
+  autoColorLoading.value = true
+  try {
+    const data = await loadIconPixels()
+    if (!data)
+      return
+    const buckets = new Map<string, { r: number, g: number, b: number, w: number }>()
+    for (let i = 0; i < data.length; i += 4) {
+      const a = data[i + 3] / 255
+      if (a < 0.5)
+        continue
+      const key = `${data[i] >> 4},${data[i + 1] >> 4},${data[i + 2] >> 4}`
+      const cur = buckets.get(key) || { r: 0, g: 0, b: 0, w: 0 }
+      cur.r += data[i] * a
+      cur.g += data[i + 1] * a
+      cur.b += data[i + 2] * a
+      cur.w += a
+      buckets.set(key, cur)
+    }
+    const sorted = [...buckets.values()].sort((x, y) => y.w - x.w)
+    const picked: string[] = []
+    for (const c of sorted) {
+      const rgb = [c.r / c.w, c.g / c.w, c.b / c.w]
+      if (picked.some(hex => {
+        const p = [1, 3, 5].map(o => parseInt(hex.slice(o, o + 2), 16))
+        return Math.hypot(p[0] - rgb[0], p[1] - rgb[1], p[2] - rgb[2]) < 48
+      }))
+        continue
+      picked.push('#' + rgb.map(v => Math.round(v).toString(16).padStart(2, '0')).join(''))
+      if (picked.length >= 10)
+        break
+    }
+    iconPalette.value = picked
+  }
+  catch {
+    iconPalette.value = []
+  }
+  finally {
+    autoColorLoading.value = false
+  }
+}
+
+function applyPaletteColor(hex: string) {
+  itemIconInfo.value.backgroundColor = withOpacity(hex, 100)
+  handleChange()
+}
+
+async function handleEyeDropper() {
+  const EyeDropperCtor = (window as any).EyeDropper
+  if (!EyeDropperCtor) {
+    await handleExtractPalette()
+    return
+  }
+  try {
+    const result = await new EyeDropperCtor().open()
+    if (result?.sRGBHex)
+      applyPaletteColor(result.sRGBHex)
+  }
+  catch {
+    // User cancelled the eyedropper.
+  }
+}
+
 function handleResetBackgroundColor() {
   itemIconInfo.value.backgroundColor = initData.backgroundColor
   handleChange()
@@ -307,10 +440,37 @@ const handleUploadFinish = ({
         <div class="w-[42px] text-slate-500 mr-[10px]">
           {{ backgroundOpacity }}%
         </div>
+        <div class="w-auto mr-[10px]">
+          <NButton quaternary type="info" :loading="autoColorLoading" @click="handleAutoBackgroundColor">
+            {{ $t('common.autoColor') }}
+          </NButton>
+        </div>
         <div v-if="itemIconInfo.backgroundColor !== initData.backgroundColor" class="w-auto text-slate-500 mr-[10px] cursor-pointer">
           <NButton quaternary type="info" @click="handleResetBackgroundColor">
             {{ $t('common.reset') }}
           </NButton>
+        </div>
+      </div>
+      <div class="flex items-center mt-[8px]">
+        <div class="w-auto text-slate-500 mr-[10px]">
+          {{ $t('common.iconPalette') }}
+        </div>
+        <NButton size="small" quaternary type="info" :loading="autoColorLoading" @click="handleExtractPalette">
+          {{ $t('common.extractPalette') }}
+        </NButton>
+        <NButton size="small" quaternary type="info" @click="handleEyeDropper">
+          {{ $t('common.eyeDropper') }}
+        </NButton>
+        <div class="flex items-center ml-[6px]">
+          <button
+            v-for="hex in iconPalette"
+            :key="hex"
+            type="button"
+            class="w-[22px] h-[22px] rounded-md border border-white/40 mr-[6px] cursor-pointer"
+            :style="{ backgroundColor: hex }"
+            :title="hex"
+            @click="applyPaletteColor(hex)"
+          />
         </div>
       </div>
     </div>

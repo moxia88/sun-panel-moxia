@@ -21,6 +21,7 @@ export function defaultStatePanelConfig(): Panel.panelConfig {
     iconStyle: PanelPanelConfigStyleEnum.icon,
     iconTextColor: '#ffffff',
     iconBackgroundOpacity: 42,
+    iconBackgroundColor: '#2a2a2a',
     iconTextInfoHideDescription: false,
     iconTextIconHideTitle: false,
     logoText: 'Sun-Panel',
