@@ -12,6 +12,7 @@ import (
 	"sun-panel/api/api_v1/common/base"
 	"sun-panel/global"
 	"sun-panel/lib/cmn"
+	"sun-panel/lib/iconColors"
 	"sun-panel/lib/siteFavicon"
 	"sun-panel/lib/sucaiIcons"
 	"sun-panel/models"
@@ -356,6 +357,30 @@ func (a *ItemIcon) DownloadSiteFavicon(c *gin.Context) {
 	apiReturn.SuccessData(c, panelApiStructs.ItemIconGetSiteFaviconResp{
 		IconUrl: "/" + filepath.ToSlash(strings.TrimPrefix(fileName, "./")),
 	})
+}
+
+
+// GetIconColors extracts dominant/palette colours from an icon on the
+// server, for cross-origin icons the browser canvas cannot read.
+func (a *ItemIcon) GetIconColors(c *gin.Context) {
+	var req struct {
+		Url string `json:"url"`
+	}
+	if err := c.ShouldBindBodyWith(&req, binding.JSON); err != nil {
+		apiReturn.ErrorParamFomat(c, err.Error())
+		return
+	}
+	data, err := iconColors.Fetch(req.Url)
+	if err != nil {
+		apiReturn.Error(c, "acquisition failed: "+err.Error())
+		return
+	}
+	dominant, palette, err := iconColors.Extract(data)
+	if err != nil {
+		apiReturn.Error(c, "acquisition failed: "+err.Error())
+		return
+	}
+	apiReturn.SuccessData(c, gin.H{"dominant": dominant, "palette": palette})
 }
 
 // SearchSucaiIcons searches the public sucai999 (菜鸟图标) icon library.
