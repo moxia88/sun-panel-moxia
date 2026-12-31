@@ -72,7 +72,7 @@ const textColor = computed(() => {
 
       <!-- 文字 -->
       <!-- 如果为纯白色，将自动根据背景的明暗计算字体的黑白色 -->
-      <div class="text-white flex items-center" :style="{ color: (iconTextColor === '#ffffff') ? textColor : iconTextColor, maxWidth: 'calc(100% - 80px)' }">
+      <div class="text-white flex items-center" :style="{ color: itemInfo?.icon?.fontColor || ((iconTextColor === '#ffffff') ? textColor : iconTextColor), maxWidth: 'calc(100% - 80px)' }">
         <div class="app-icon-info-text-box w-full">
           <div class="app-icon-info-text-box-title font-semibold w-full">
             <NEllipsis>
@@ -101,7 +101,7 @@ const textColor = computed(() => {
       <div
         v-if="!iconTextIconHideTitle"
         class="app-icon-small-title text-center app-icon-text-shadow cursor-pointer mt-[2px]"
-        :style="{ color: iconTextColor }"
+        :style="{ color: itemInfo?.icon?.fontColor || iconTextColor }"
         :title="itemInfo?.title"
       >
         <span>{{ itemInfo?.title }}</span>
