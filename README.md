@@ -81,27 +81,7 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 
 [查看演示站](https://sun-panel-doc.enianteam.com/introduce/demo_site.html)
 
-## 🐳 交流群&社区
-开发者：**[红烧猎人](https://blog.enianteam.com/u/sun/content/11)**
 
-QQ交流群，进不去可以点上方连接联系作者
-
-<img src="./doc/images/qq_group_qr2.png"  height="350" />
-
-Github社区板块：https://github.com/hslr-s/sun-panel/discussions
-
-## 🍵 打赏
-
-> 开源开发不易，如果觉得我的项目有帮到你，欢迎给我[打赏](./doc/donate.md)或者请我喝个奶茶☕（如果可以备注下您的昵称或者名字），你的支持就是我的动力，谢谢。
-
-<a href="https://www.paypal.me/hslrs">
-<img height="60" src="./doc/images/donate/paypal.png" target="_blank"></img> 
-</a>
-
-
-|   |   |
-| ------------ | ------------ |
-| <img height="300" src="./doc/images/donate/weixin.png"/> |  <img height="300" src="./doc/images/donate/alipay.png" /> |
 
 ## 🫓 TODO
 
@@ -203,10 +183,6 @@ hslr/sun-panel
 ### 自编译运行
 
 [请参考完整文档](https://sun-panel-doc.enianteam.com/zh_cn/usage/compile.html)
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=hslr-s/sun-panel&type=Date)](https://star-history.com/#hslr-s/sun-panel&Date)
 
 
 ## ❤️ 感谢
