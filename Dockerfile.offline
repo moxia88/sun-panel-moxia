@@ -1,0 +1,10 @@
+# Fully offline runtime image: prebuilt frontend + static backend binary.
+# FROM scratch pulls nothing from any registry.
+FROM scratch
+WORKDIR /app
+COPY prebuilt/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY prebuilt/web /app/web
+COPY --chmod=0755 prebuilt/sun-panel /app/sun-panel
+EXPOSE 3002
+ENV TZ=Asia/Singapore
+CMD ["/app/sun-panel"]

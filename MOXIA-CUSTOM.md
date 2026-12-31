@@ -1,0 +1,132 @@
+# Sun-Panel moxia custom (based on v1.3.0)
+
+This is a modified build of the last open-source Sun-Panel release, v1.3.0
+(MIT). It is not the closed-source official release and contains no PRO code.
+
+## Added features
+
+1. **Browser bookmark HTML import**
+   - Import Chrome / Edge / Brave / Firefox Netscape bookmark HTML from
+     Settings → Import/Export, alongside the original Sun-Panel JSON import.
+   - Folder hierarchy becomes groups such as `书签栏 / 电子书`.
+   - Existing groups with the same title are reused.
+   - Same-folder bookmarks can be merged into one card by same title
+     (mirror sites such as Z-Library), by same hostname (different pages on
+     one site, such as github.com/trending), by either rule (default), or
+     not at all. Extra addresses become alternate links named after their
+     bookmark titles.
+   - Re-importing merges new addresses into an existing matching card and
+     skips exact duplicate URLs.
+   - `tools/bookmark-converter.html` is a standalone local converter from
+     bookmark HTML to `.sun-panel.json`, with a Sun-Panel-style preview,
+     leaf-folder grouping by default, the same merge modes, and an
+     original-Sun-Panel compatibility mode.
+
+2. **Multiple links on one card**
+   - The original primary URL and LAN URL are unchanged.
+   - A card can also hold any number of named alternate links, each with an
+     optional LAN URL. Example: one Z-Library card with several mirror URLs.
+   - Left click opens the primary link. Right click lists every alternate
+     link. Cards with alternates show a `+N` badge.
+   - Alternate links are included in search and in JSON export/import
+     (config version 2; version 1 files still import).
+
+3. **Website icons with third-party fallback**
+   - “Get icon” tries the site's declared icons first, then `/favicon.ico`,
+     then DuckDuckGo and Google favicon services. A downloadable icon is
+     cached in `uploads/` on this server.
+   - HTML import prefers the icon embedded in the bookmark file. If there is
+     none, public sites use DuckDuckGo's favicon URL directly (so importing
+     thousands of bookmarks does not make the server fetch every site); if
+     that image fails in the browser it falls back to Google, then to a
+     letter avatar.
+   - Private/LAN hostnames are never sent to third-party favicon services;
+     the browser asks the LAN site for `/favicon.ico` instead.
+
+4. **Note (quick notes)**
+   - A Note button in the top-right of the home page opens a drawer with
+     multiple notes per user: search, create, edit with autosave, pin,
+     copy and delete.
+   - Notes are stored in the database, scoped to the logged-in user, and
+     are not shown in public visit mode.
+
+## Run with Docker Compose
+
+```bash
+docker compose up -d --build
+```
+
+Then open `http://<server>:5666`.
+
+The Dockerfile defaults to DaoCloud base-image mirrors plus npmmirror,
+Aliyun Alpine mirrors; Go dependencies are vendored and bindata is pre-generated, so the backend build downloads no Go modules, because the free Xuanyuan Docker Hub
+mirror can return `403 Forbidden` when busy. To use another base registry:
+
+```bash
+docker compose build --build-arg BASE_IMAGE_PREFIX=public.ecr.aws/docker/library/
+docker compose up -d
+```
+
+First login (only when the database is empty):
+
+- Username: `admin@sun.cc`
+- Password: `12345678`
+
+Change the password immediately after first login. Data is kept in
+`./database`, uploaded/cached icons in `./uploads`, config in `./conf`.
+
+## Upgrading an existing v1.3.0 database
+
+Back up `database/`, `uploads/` and `conf/` first. On startup the program
+auto-migrates the database and adds the `urls_json` column; existing cards
+keep working with their original primary/LAN URLs.
+
+
+## Fully offline deployment (linux/amd64)
+
+`prebuilt/` contains the built frontend, a static linux/amd64 backend binary
+and CA certificates. `Dockerfile.offline` uses `FROM scratch`, so building it
+pulls no base image and downloads no dependencies:
+
+```bash
+docker compose -f docker-compose.offline.yml up -d --build
+```
+
+Then open `http://<server>:5666`. The regular `docker-compose.yml` still
+builds everything from source (Go modules vendored; frontend and base images
+come from the configured mirrors).
+
+## Later additions (2026-12-31)
+
+- "图片清理" system app: unified one-click cleanup of all unused uploaded
+  images. Administrators scan all accounts plus leftover image files in
+  `uploads/` with no database record; normal users only their own records.
+  Images referenced by bookmarks, groups, avatars, wallpaper/panel/search/
+  module config, system settings, notes or notices are kept. The old
+  scattered "清理未使用图标" buttons were removed.
+- About page trimmed to logo, name, version and check-update; author,
+  donate, feedback, QQ group, social links and front-end version removed.
+- Custom search engines: add/edit/delete engines (name, search URL with
+  `%s`, optional icon), one-click presets (DuckDuckGo, Brave, Yandex,
+  Startpage, Yahoo, GitHub, Bilibili, YouTube, Zhihu), restore defaults.
+  Saved per user in module config.
+- Icon background opacity: global slider in Style settings (default 42%,
+  applies to icons using the default tile colour) plus a per-icon opacity
+  slider in the icon editor (0% transparent, 100% opaque).
+- All remaining external links in the UI removed (About version/check-update
+  links, Powered By footers, online icon library link). MIT license and
+  copyright notices remain in the source.
+- Homepage group drag-sort: long-press a group title and drag to reorder;
+  saved immediately. Disabled in public mode and while searching.
+- Favicon candidate picker: "Get icon" lists verified site icons first and
+  only calls DuckDuckGo/Google when the site itself provides none; broken
+  or placeholder candidates are filtered out.
+- Online icon search in the icon editor with three sources: 菜鸟图标
+  (icon.sucai999.com), Iconify (api.iconify.design) and Icons8
+  (igoutu.cn). Picking an icon caches it locally. Dark icons are
+  recolored white for dark tiles; brand colors are kept. Check each
+  source's license/attribution terms before commercial use.
+- Login sessions persist in the database for 30 days (sliding), so
+  restarting or updating the container no longer logs everyone out.
+- Multi-select management per group: the checkbox button next to a group
+  title enters selection mode with select-all / invert / batch delete.

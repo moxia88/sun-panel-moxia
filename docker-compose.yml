@@ -1,0 +1,14 @@
+services:
+  sun-panel:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: sun-panel-moxia:latest
+    container_name: sun-panel-moxia
+    volumes:
+      - ./conf:/app/conf
+      - ./uploads:/app/uploads
+      - ./database:/app/database
+    ports:
+      - "5666:3002"
+    restart: unless-stopped

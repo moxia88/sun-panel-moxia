@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HTML 书签转 Sun-Panel</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: #171a21; color: #f3f4f6; }
+    main { width: min(1180px, calc(100% - 32px)); margin: 28px auto 56px; }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    .sub { color: #aeb6c2; line-height: 1.7; }
+    .panel { margin-top: 20px; padding: 20px; border: 1px solid #343b48; border-radius: 18px; background: #20242e; }
+    .drop { padding: 34px 18px; border: 2px dashed #4b5568; border-radius: 16px; text-align: center; cursor: pointer; transition: .15s; }
+    .drop:hover, .drop.drag { border-color: #38bdf8; background: rgba(56,189,248,.08); }
+    .drop strong { display: block; margin-bottom: 8px; font-size: 18px; }
+    .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 22px; margin-top: 18px; }
+    label { display: flex; align-items: center; gap: 8px; color: #dbe2ec; line-height: 1.5; }
+    select { width: 100%; margin-top: 6px; padding: 9px 10px; border: 1px solid #465064; border-radius: 10px; background: #171b23; color: #fff; }
+    .field span { display: block; color: #aeb6c2; font-size: 13px; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-top: 20px; }
+    button { border: 0; border-radius: 11px; padding: 11px 18px; background: #0ea5e9; color: white; font-size: 15px; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    #stats { color: #aeb6c2; }
+    #preview { margin-top: 24px; }
+    .group { margin-top: 28px; }
+    .group h2 { margin: 0 0 14px; font-size: 19px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 10px; }
+    .card { min-width: 0; text-align: center; }
+    .icon-wrap { position: relative; width: 70px; height: 70px; margin: 0 auto; border-radius: 18px; background: rgba(42,42,42,.72); display: flex; align-items: center; justify-content: center; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+    .icon-wrap img { width: 100%; height: 100%; object-fit: contain; }
+    .letter { font-size: 28px; font-weight: 700; }
+    .badge { position: absolute; right: 4px; top: 4px; padding: 1px 6px; border-radius: 999px; background: rgba(0,0,0,.58); font-size: 10px; line-height: 16px; }
+    .title { margin-top: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+    .empty { padding: 44px 12px; color: #8f99aa; text-align: center; }
+    code { color: #7dd3fc; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>HTML 书签转 Sun-Panel</h1>
+  <div class="sub">
+    把 Chrome / Edge / Brave / Firefox 导出的书签 HTML，转换成 Sun-Panel 可导入的
+    <code>.sun-panel.json</code>。文件只在本机浏览器里处理，不会上传。
+  </div>
+
+  <section class="panel">
+    <div id="drop" class="drop">
+      <strong>拖入 bookmarks.html，或点击选择文件</strong>
+      <span>转换后会先按 Sun-Panel 的分组卡片样式预览</span>
+      <input id="file" type="file" accept=".html,.htm,text/html" hidden>
+    </div>
+
+    <div class="options">
+      <div class="field">
+        <span>分组显示方式</span>
+        <select id="groupMode">
+          <option value="leaf" selected>像 Sun-Panel 一样：只用最内层文件夹名</option>
+          <option value="path">保留完整路径：书签栏 / 电子书</option>
+          <option value="single">全部放进一个“导入书签”分组</option>
+        </select>
+      </div>
+      <div class="field">
+        <span>图标方式</span>
+        <select id="iconMode">
+          <option value="thirdparty" selected>内嵌图标优先，没有就用第三方图标</option>
+          <option value="embedded">只用书签文件内嵌图标，没有就用文字</option>
+          <option value="text">全部用文字图标</option>
+        </select>
+      </div>
+      <div class="field">
+        <span>多链接合并方式</span>
+        <select id="mergeMode">
+          <option value="both" selected>同名或同域名都合并（推荐）</option>
+          <option value="domain">只合并同域名</option>
+          <option value="title">只合并同名书签</option>
+          <option value="none">不合并</option>
+        </select>
+      </div>
+      <label><input id="officialCompatible" type="checkbox">兼容原版 Sun-Panel（备用链接拆成单独卡片）</label>
+    </div>
+
+    <div class="actions">
+      <button id="download" disabled>下载 Sun-Panel JSON</button>
+      <button id="demo" type="button" style="background:#334155">查看示例效果</button>
+      <span id="stats">还没有选择文件</span>
+    </div>
+  </section>
+
+  <section id="preview"><div class="empty">选择书签 HTML 后，这里会显示转换预览</div></section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id)
+let sourceHtml = ''
+let converted = null
+
+function isPrivateHost(hostname) {
+  const host = hostname.toLowerCase()
+  if (!host || host === 'localhost' || host.endsWith('.local') || host.endsWith('.lan') || host.endsWith('.internal') || !host.includes('.'))
+    return true
+  const m = host.match(/^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/)
+  if (m) {
+    const a = Number(m[1]), b = Number(m[2])
+    return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)
+  }
+  return host === '::1' || host.startsWith('fe80:') || host.startsWith('fc') || host.startsWith('fd')
+}
+
+function fallbackIcon(url) {
+  const parsed = new URL(url)
+  return isPrivateHost(parsed.hostname)
+    ? parsed.origin + '/favicon.ico'
+    : 'https://icons.duckduckgo.com/ip3/' + encodeURIComponent(parsed.hostname.toLowerCase()) + '.ico'
+}
+
+function bookmarkIcon(anchor, url, title) {
+  const mode = $('iconMode').value
+  if (mode !== 'text') {
+    const embedded = anchor.getAttribute('ICON') || ''
+    if (embedded.startsWith('data:image/') && embedded.length <= 200000)
+      return { itemType: 2, src: embedded }
+    const iconUri = anchor.getAttribute('ICON_URI') || ''
+    if (/^https?:\/\//i.test(iconUri))
+      return { itemType: 2, src: iconUri }
+    if (mode === 'thirdparty')
+      return { itemType: 2, src: fallbackIcon(url) }
+  }
+  return { itemType: 1, text: Array.from(title.trim())[0] || '?' }
+}
+
+function folderPathFor(anchor) {
+  const folders = []
+  let current = anchor.parentElement
+  while (current) {
+    if (current.tagName.toLowerCase() === 'dl') {
+      const parent = current.parentElement
+      let heading = null
+      if (parent && parent.tagName.toLowerCase() === 'dt')
+        heading = Array.from(parent.children).find(child => child.tagName.toLowerCase() === 'h3') || null
+      if (!heading) {
+        let sibling = current.previousElementSibling
+        while (sibling && !['h3', 'dt'].includes(sibling.tagName.toLowerCase()))
+          sibling = sibling.previousElementSibling
+        if (sibling && sibling.tagName.toLowerCase() === 'h3') heading = sibling
+        else if (sibling) heading = Array.from(sibling.children).find(child => child.tagName.toLowerCase() === 'h3') || null
+      }
+      const title = heading && heading.textContent.trim()
+      if (title) folders.unshift(title)
+    }
+    current = current.parentElement
+  }
+  return folders
+}
+
+function groupTitle(path) {
+  const mode = $('groupMode').value
+  if (mode === 'single' || path.length === 0) return '导入书签'
+  if (mode === 'path') return path.join(' / ').slice(0, 255)
+  return path[path.length - 1].slice(0, 255)
+}
+
+function normalizeTitle(title) {
+  return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase()
+}
+
+function parseBookmarks(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const groups = new Map()
+  const cardsByTitle = new Map()
+  const cardsByDomain = new Map()
+  const mergeMode = $('mergeMode').value
+  const mergeByTitle = mergeMode === 'both' || mergeMode === 'title'
+  const mergeByDomain = mergeMode === 'both' || mergeMode === 'domain'
+  const seen = new Set()
+  let total = 0, merged = 0, skipped = 0
+
+  for (const anchor of doc.querySelectorAll('a[href]')) {
+    const href = (anchor.getAttribute('href') || '').trim()
+    let parsed
+    try { parsed = new URL(href) } catch { skipped++; continue }
+    if (!['http:', 'https:'].includes(parsed.protocol)) { skipped++; continue }
+    total++
+
+    const title = (anchor.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 255) || parsed.hostname
+    const gTitle = groupTitle(folderPathFor(anchor))
+    const urlKey = gTitle + '\0' + href.toLowerCase()
+    if (seen.has(urlKey)) { skipped++; continue }
+    seen.add(urlKey)
+
+    if (!groups.has(gTitle))
+      groups.set(gTitle, { title: gTitle, sort: groups.size + 1, children: [] })
+    const group = groups.get(gTitle)
+
+    const titleKey = gTitle + '\0' + normalizeTitle(title)
+    const domainKey = gTitle + '\0' + parsed.hostname.toLowerCase().replace(/^www\./, '')
+    const existing = (mergeByTitle ? cardsByTitle.get(titleKey) : null)
+      || (mergeByDomain ? cardsByDomain.get(domainKey) : null)
+    if (existing) {
+      if (existing.url.toLowerCase() !== href.toLowerCase() && !existing.urls.some(x => x.url.toLowerCase() === href.toLowerCase())) {
+        const name = normalizeTitle(title) !== normalizeTitle(existing.title)
+          ? title
+          : parsed.hostname.replace(/^www\./i, '')
+        existing.urls.push({ name, url: href })
+        merged++
+      }
+      if (mergeByTitle) cardsByTitle.set(titleKey, existing)
+      if (mergeByDomain) cardsByDomain.set(domainKey, existing)
+      continue
+    }
+
+    const card = {
+      title,
+      sort: group.children.length + 1,
+      icon: bookmarkIcon(anchor, href, title),
+      url: href,
+      lanUrl: '',
+      urls: [],
+      description: '',
+      openMethod: 2
+    }
+    group.children.push(card)
+    if (mergeByTitle) cardsByTitle.set(titleKey, card)
+    if (mergeByDomain) cardsByDomain.set(domainKey, card)
+  }
+
+  const result = Array.from(groups.values()).filter(g => g.children.length)
+  return {
+    groups: result,
+    total,
+    cards: result.reduce((n, g) => n + g.children.length, 0),
+    merged,
+    skipped
+  }
+}
+
+function exportGroups() {
+  if (!$('officialCompatible').checked) return converted.groups
+  // Original Sun-Panel has no urls field: expand alternates into cards so
+  // no address is lost when importing there.
+  return converted.groups.map(group => {
+    const children = []
+    for (const card of group.children) {
+      const { urls, ...primary } = card
+      children.push({ ...primary, sort: children.length + 1 })
+      for (const link of urls || []) {
+        children.push({
+          ...primary,
+          title: card.title,
+          sort: children.length + 1,
+          url: link.url,
+          lanUrl: link.lanUrl || '',
+          description: link.name || ''
+        })
+      }
+    }
+    return { ...group, children }
+  })
+}
+
+function formatTime(date) {
+  const p = n => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())} ${p(date.getHours())}:${p(date.getMinutes())}:${p(date.getSeconds())}`
+}
+
+function buildJson() {
+  const data = {
+    version: $('officialCompatible').checked ? 1 : 2,
+    appName: 'Sun-Panel-Config',
+    exportTime: formatTime(new Date()),
+    appVersion: '1.3.0-moxia-custom',
+    icons: exportGroups()
+  }
+  data.md5 = md5(JSON.stringify(data))
+  return JSON.stringify(data)
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
+function render() {
+  if (!sourceHtml) return
+  converted = parseBookmarks(sourceHtml)
+  $('download').disabled = converted.cards === 0
+  $('stats').textContent = `识别 ${converted.total} 条书签，${converted.groups.length} 个分组，生成 ${converted.cards} 张卡片，合并 ${converted.merged} 个备用链接，跳过 ${converted.skipped} 条`
+  if (!converted.groups.length) {
+    $('preview').innerHTML = '<div class="empty">没有识别到 http/https 书签</div>'
+    return
+  }
+  $('preview').innerHTML = converted.groups.map(group => `
+    <div class="group">
+      <h2>${escapeHtml(group.title)}</h2>
+      <div class="grid">
+        ${group.children.map(card => `
+          <div class="card" title="${escapeHtml([card.url, ...(card.urls || []).map(x => x.name + ': ' + x.url)].join('\n'))}">
+            <div class="icon-wrap">
+              ${card.icon.itemType === 2
+                ? `<img src="${escapeHtml(card.icon.src)}" loading="lazy" referrerpolicy="no-referrer" data-letter="${escapeHtml(Array.from(card.title.trim())[0] || '?')}" onerror="iconFallback(this)">`
+                : `<span class="letter">${escapeHtml(card.icon.text || '?')}</span>`}
+              ${card.urls && card.urls.length ? `<span class="badge">+${card.urls.length}</span>` : ''}
+            </div>
+            <div class="title">${escapeHtml(card.title)}</div>
+          </div>`).join('')}
+      </div>
+    </div>`).join('')
+}
+
+function iconFallback(img) {
+  const m = img.src.match(/^https:\/\/icons\.duckduckgo\.com\/ip3\/([^/]+)\.ico/i)
+  if (m && !img.dataset.fallback) {
+    img.dataset.fallback = '1'
+    img.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(decodeURIComponent(m[1])) + '&sz=64'
+    return
+  }
+  const letter = document.createElement('span')
+  letter.className = 'letter'
+  letter.textContent = img.dataset.letter || '?'
+  img.replaceWith(letter)
+}
+
+async function loadFile(file) {
+  if (!file) return
+  sourceHtml = await file.text()
+  render()
+}
+
+$('drop').addEventListener('click', () => $('file').click())
+$('file').addEventListener('change', e => loadFile(e.target.files[0]))
+for (const eventName of ['dragenter', 'dragover']) {
+  $('drop').addEventListener(eventName, e => { e.preventDefault(); $('drop').classList.add('drag') })
+}
+for (const eventName of ['dragleave', 'drop']) {
+  $('drop').addEventListener(eventName, e => { e.preventDefault(); $('drop').classList.remove('drag') })
+}
+$('drop').addEventListener('drop', e => loadFile(e.dataTransfer.files[0]))
+for (const id of ['groupMode', 'iconMode', 'mergeMode', 'officialCompatible'])
+  $(id).addEventListener('change', render)
+
+const demoHtml = `<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p>
+<DT><H3>书签栏</H3><DL><p>
+<DT><H3>常用网站</H3><DL><p>
+<DT><A HREF="https://github.com/">GitHub</A>
+<DT><A HREF="https://github.com/trending">GitHub Trending</A>
+<DT><A HREF="https://github.com/explore">GitHub Explore</A>
+<DT><A HREF="https://www.youtube.com/">YouTube</A>
+<DT><A HREF="https://www.bilibili.com/">哔哩哔哩</A>
+<DT><A HREF="https://www.zhihu.com/">知乎</A>
+<DT><A HREF="https://chatgpt.com/">ChatGPT</A>
+<DT><A HREF="https://www.google.com/">Google</A>
+</DL><p>
+<DT><H3>电子书</H3><DL><p>
+<DT><A HREF="https://z-library.sk/">Z-Library</A>
+<DT><A HREF="https://z-lib.fm/">Z-Library</A>
+<DT><A HREF="https://singlelogin.re/">Z-Library</A>
+<DT><A HREF="https://annas-archive.org/">Anna's Archive</A>
+<DT><A HREF="https://www.gutenberg.org/">Project Gutenberg</A>
+</DL><p>
+<DT><H3>开发工具</H3><DL><p>
+<DT><A HREF="https://developer.mozilla.org/">MDN</A>
+<DT><A HREF="https://stackoverflow.com/">Stack Overflow</A>
+<DT><A HREF="https://hub.docker.com/">Docker Hub</A>
+<DT><A HREF="https://www.cloudflare.com/">Cloudflare</A>
+</DL><p>
+</DL><p></DL>`
+
+$('demo').addEventListener('click', () => {
+  sourceHtml = demoHtml
+  render()
+})
+if (location.hash === '#demo') {
+  sourceHtml = demoHtml
+  render()
+}
+
+$('download').addEventListener('click', () => {
+  const blob = new Blob([buildJson()], { type: 'application/json' })
+  const a = document.createElement('a')
+  const now = new Date()
+  const p = n => String(n).padStart(2, '0')
+  a.href = URL.createObjectURL(blob)
+  a.download = `SunPanel-Bookmarks-${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}${p(now.getHours())}${p(now.getMinutes())}.sun-panel.json`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+})
+
+// Small UTF-8 MD5 implementation, matching Sun-Panel's config checksum.
+function md5(input) {
+  const bytes = Array.from(new TextEncoder().encode(input))
+  const bitLength = bytes.length * 8
+  bytes.push(0x80)
+  while (bytes.length % 64 !== 56) bytes.push(0)
+  for (let i = 0; i < 8; i++) bytes.push(Math.floor(bitLength / Math.pow(2, 8 * i)) & 0xff)
+
+  const S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21]
+  const K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296))
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476
+  const leftRotate = (x, c) => (x << c) | (x >>> (32 - c))
+
+  for (let offset = 0; offset < bytes.length; offset += 64) {
+    const M = []
+    for (let i = 0; i < 16; i++) {
+      const j = offset + i * 4
+      M[i] = bytes[j] | (bytes[j + 1] << 8) | (bytes[j + 2] << 16) | (bytes[j + 3] << 24)
+    }
+    let A = a0, B = b0, C = c0, D = d0
+    for (let i = 0; i < 64; i++) {
+      let F, g
+      if (i < 16) { F = (B & C) | (~B & D); g = i }
+      else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16 }
+      else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16 }
+      else { F = C ^ (B | ~D); g = (7 * i) % 16 }
+      F = (F + A + K[i] + M[g]) | 0
+      A = D; D = C; C = B
+      B = (B + leftRotate(F, S[i])) | 0
+    }
+    a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0
+  }
+  return [a0, b0, c0, d0].map(word =>
+    [0, 8, 16, 24].map(shift => ((word >>> shift) & 0xff).toString(16).padStart(2, '0')).join('')
+  ).join('')
+}
+</script>
+</body>
+</html>
