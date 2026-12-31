@@ -154,9 +154,40 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 
 ### docker 运行
 
-> 注意：本仓库**没有发布 Docker Hub 镜像**。`docker pull hslr/sun-panel`
-> 拉取的是原作者的官方镜像，不包含本仓库的修改功能，不要用它部署本版本。
-> 本版本需要在本地构建镜像（镜像名 `sun-panel-moxia:latest`）：
+> 注意：`docker pull hslr/sun-panel` 拉取的是原作者的官方镜像，
+> 不包含本仓库的修改功能，不要用它部署本版本。
+
+**方式一：Docker Compose 拉取 GHCR 镜像（推荐）**
+
+新建目录，放入 `docker-compose.yml`：
+
+```yaml
+services:
+  sun-panel:
+    image: ghcr.io/moxia88/sun-panel-moxia:latest
+    container_name: sun-panel-moxia
+    restart: unless-stopped
+    ports:
+      - "5666:3002"
+    volumes:
+      - ./conf:/app/conf
+      - ./uploads:/app/uploads
+      - ./database:/app/database
+    environment:
+      - TZ=Asia/Singapore
+```
+
+```sh
+docker compose up -d
+```
+
+更新到最新版：
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+**方式二：Docker Compose 本地构建**
 
 ```sh
 git clone https://github.com/moxia88/sun-panel-moxia.git
@@ -164,12 +195,18 @@ cd sun-panel-moxia
 docker compose up -d --build
 ```
 
-然后打开 `http://<服务器IP>:5666`。数据保存在 `./database`，
-上传/缓存的图标在 `./uploads`，配置在 `./conf`。
+**方式三：离线包部署（linux/amd64，不拉取任何镜像/依赖）**
 
-离线部署（linux/amd64，不拉取任何镜像/依赖）见
-[MOXIA-CUSTOM.md](MOXIA-CUSTOM.md) 的 Fully offline deployment 一节，
-需要使用发布包里的 `prebuilt/` 目录。
+从 [Releases](https://github.com/moxia88/sun-panel-moxia/releases)
+下载离线包解压后：
+
+```sh
+docker compose -f docker-compose.offline.yml up -d --build
+```
+
+以上方式启动后打开 `http://<服务器IP>:5666`。
+数据保存在 `./database`，上传/缓存的图标在 `./uploads`，配置在 `./conf`，
+升级前请先备份这三个目录。
 
 ### 自编译运行
 
