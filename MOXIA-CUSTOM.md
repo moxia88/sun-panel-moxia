@@ -55,7 +55,8 @@ This is a modified build of the last open-source Sun-Panel release, v1.3.0
      for every icon tile that still uses the default background, plus a
      global opacity slider (0–100%). Title text automatically turns black
      on light backgrounds and white on dark ones.
-   - Per icon, the editor has an opacity slider and three colour tools:
+   - Per icon, the editor has a font colour picker (empty = automatic/
+     global), an opacity slider and three colour tools:
      - **自动取色 (auto colour)**: one click sets the tile background to the
        icon's dominant colour.
      - **提取色板 (extract palette)**: samples the icon and shows up to 10
