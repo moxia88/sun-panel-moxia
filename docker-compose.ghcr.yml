@@ -1,0 +1,13 @@
+services:
+  sun-panel:
+    image: ghcr.io/moxia88/sun-panel-moxia:latest
+    container_name: sun-panel-moxia
+    restart: unless-stopped
+    ports:
+      - "5666:3002"
+    volumes:
+      - ./conf:/app/conf
+      - ./uploads:/app/uploads
+      - ./database:/app/database
+    environment:
+      - TZ=Asia/Singapore
