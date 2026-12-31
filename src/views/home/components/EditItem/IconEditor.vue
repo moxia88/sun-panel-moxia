@@ -43,6 +43,7 @@ const itemIconInfo = computed({
       ...initData,
       ...props.itemIcon,
       backgroundColor: props.itemIcon?.backgroundColor || initData.backgroundColor,
+      fontColor: props.itemIcon?.fontColor || '',
     }
     return v
   },
@@ -447,6 +448,24 @@ const handleUploadFinish = ({
         </div>
         <div v-if="itemIconInfo.backgroundColor !== initData.backgroundColor" class="w-auto text-slate-500 mr-[10px] cursor-pointer">
           <NButton quaternary type="info" @click="handleResetBackgroundColor">
+            {{ $t('common.reset') }}
+          </NButton>
+        </div>
+      </div>
+      <div class="flex items-center mt-[8px]">
+        <div class="w-auto text-slate-500 mr-[10px]">
+          {{ $t('common.fontColor') }}
+        </div>
+        <div class="w-[150px] flex items-center mr-[10px]">
+          <NColorPicker
+            v-model:value="itemIconInfo.fontColor"
+            size="small"
+            :modes="['hex', 'rgb']" show-alpha
+            :swatches="['#ffffff', '#000000', '#f5f5f5', '#333333', '#e53935', '#fb8c00', '#fdd835', '#43a047', '#1e88e5', '#8e24aa']"
+          />
+        </div>
+        <div v-if="itemIconInfo.fontColor" class="w-auto text-slate-500 mr-[10px] cursor-pointer">
+          <NButton quaternary type="info" @click="itemIconInfo.fontColor = ''">
             {{ $t('common.reset') }}
           </NButton>
         </div>
