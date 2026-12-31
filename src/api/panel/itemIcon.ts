@@ -95,3 +95,10 @@ export function searchIcons8Icons<T>(keyword: string) {
     data: { keyword },
   })
 }
+
+export function getIconColors<T>(url: string) {
+  return post<T>({
+    url: '/panel/itemIcon/getIconColors',
+    data: { url },
+  })
+}
