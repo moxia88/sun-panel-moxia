@@ -3,7 +3,7 @@ import { NButton, NColorPicker, NInput, NRadio, NSlider, NUpload } from 'naive-u
 import type { UploadFileInfo } from 'naive-ui'
 import { computed, defineProps, ref } from 'vue'
 import { useMessage } from 'naive-ui'
-import { downloadSiteFavicon, saveSucaiIcon, searchIcons8Icons, searchSucaiIcons } from '@/api/panel/itemIcon'
+import { downloadSiteFavicon, getIconColors, saveSucaiIcon, searchIcons8Icons, searchSucaiIcons } from '@/api/panel/itemIcon'
 import type { SucaiIcon } from '@/api/panel/itemIcon'
 import { ItemIcon } from '@/components/common'
 import { commonIconUrl } from '@/utils/commonIcons'
@@ -193,7 +193,22 @@ async function handleAutoBackgroundColor() {
     }
   }
   catch {
-    // Cross-origin icons may block canvas reads; leave colour unchanged.
+    // Cross-origin icons (e.g. DuckDuckGo) block canvas reads; ask the
+    // server to extract the colour instead.
+    try {
+      const res: any = await getIconColors(src)
+      const dominant = res?.data?.dominant
+      if (dominant) {
+        itemIconInfo.value.backgroundColor = withOpacity(dominant, 100)
+        handleChange()
+      }
+      else {
+        ms.warning('自动取色失败')
+      }
+    }
+    catch {
+      ms.warning('自动取色失败')
+    }
   }
   finally {
     autoColorLoading.value = false
@@ -256,7 +271,16 @@ async function handleExtractPalette() {
     iconPalette.value = picked
   }
   catch {
-    iconPalette.value = []
+    try {
+      const res: any = await getIconColors(itemIconInfo.value.src || '')
+      iconPalette.value = res?.data?.palette || []
+      if (!iconPalette.value.length)
+        ms.warning('提取色板失败')
+    }
+    catch {
+      iconPalette.value = []
+      ms.warning('提取色板失败')
+    }
   }
   finally {
     autoColorLoading.value = false
