@@ -207,7 +207,8 @@
     "warning": "Warning",
     "yes": "Yes",
     "backgroundOpacity": "Background opacity",
-    "search": "Search"
+    "search": "Search",
+    "fontColor": "Font color"
   },
   "deskModule": {
     "clock": {
