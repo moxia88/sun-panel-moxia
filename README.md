@@ -130,7 +130,7 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 
 ### 二进制文件运行
 
-去 [Releases](https://github.com/hslr-s/sun-panel/releases) 下载二进制文件
+去本仓库 [Releases](https://github.com/moxia88/sun-panel-moxia/releases) 下载离线包（含 linux/amd64 二进制文件 `prebuilt/sun-panel` 和前端），解压后运行：
 
 执行示例
 
