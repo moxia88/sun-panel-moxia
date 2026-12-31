@@ -30,13 +30,11 @@
 
 [![Github](https://img.shields.io/badge/Github-123456?logo=github&labelColor=242424)](https://github.com/hslr-s/sun-panel)
 [![Gitee](https://img.shields.io/badge/Gitee-123456?logo=gitee&labelColor=c71d23)](https://gitee.com/hslr/sun-panel)
-[![docker](https://img.shields.io/badge/docker-123456?logo=docker&logoColor=fff&labelColor=1c7aed)](https://hub.docker.com/r/hslr/sun-panel) 
 [![Bilibili](https://img.shields.io/badge/Bilibili-123456?logo=bilibili&logoColor=fff&labelColor=fb7299)](https://space.bilibili.com/27407696/channel/collectiondetail?sid=2023810)
 [![YouTube](https://img.shields.io/badge/YouTube-123456?logo=youtube&labelColor=ff0000)](https://www.youtube.com/channel/UCKwbFmKU25R602z6P2fgPYg)
 <br>
 [![GitHub User's stars](https://img.shields.io/github/stars/hslr-s%2Fsun-panel?style=flat&logo=github)](https://github.com/hslr-s/sun-panel)
 [![github downloads](https://img.shields.io/github/downloads/hslr-s/sun-panel/total.svg?logo=github)](https://github.com/hslr-s/sun-panel/releases)
-[![docker pulls](https://img.shields.io/docker/pulls/hslr/sun-panel.svg?logo=docker)](https://hub.docker.com/r/hslr/sun-panel)
 
 [[ 中文文档 ]](https://sun-panel-doc.enianteam.com/zh_cn) |
 [[ Document ]](https://sun-panel-doc.enianteam.com) |
@@ -156,29 +154,22 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 
 ### docker 运行
 
-目录挂载 `-v`，根据自己的需求选择：
-|容器目录|说明|
-|---|---|
-|/app/conf|配置文件|
-|/app/uploads|上传的文件|
-|/app/database|数据库文件|
-|/app/runtime|运行日志(不推荐挂载)|
+> 注意：本仓库**没有发布 Docker Hub 镜像**。`docker pull hslr/sun-panel`
+> 拉取的是原作者的官方镜像，不包含本仓库的修改功能，不要用它部署本版本。
+> 本版本需要在本地构建镜像（镜像名 `sun-panel-moxia:latest`）：
 
-1. 拉取镜像
 ```sh
-docker pull hslr/sun-panel
+git clone https://github.com/moxia88/sun-panel-moxia.git
+cd sun-panel-moxia
+docker compose up -d --build
 ```
 
-2. 直接下载运行
-```sh
-docker run -d --restart=always -p 5666:3002 \
--v ~/docker_data/sun-panel/conf:/app/conf \
--v ~/docker_data/sun-panel/uploads:/app/uploads \
--v ~/docker_data/sun-panel/database:/app/database \
---name sun-panel \
-hslr/sun-panel
-```
+然后打开 `http://<服务器IP>:5666`。数据保存在 `./database`，
+上传/缓存的图标在 `./uploads`，配置在 `./conf`。
 
+离线部署（linux/amd64，不拉取任何镜像/依赖）见
+[MOXIA-CUSTOM.md](MOXIA-CUSTOM.md) 的 Fully offline deployment 一节，
+需要使用发布包里的 `prebuilt/` 目录。
 
 ### 自编译运行
 

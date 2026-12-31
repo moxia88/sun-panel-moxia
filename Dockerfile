@@ -27,7 +27,7 @@ WORKDIR /build
 COPY ./service .
 RUN if [ -n "${ALPINE_MIRROR}" ]; then sed -i "s/dl-cdn.alpinelinux.org/${ALPINE_MIRROR}/g" /etc/apk/repositories; fi \
     && apk add --no-cache bash gcc musl-dev
-RUN go build -mod=vendor -o sun-panel --ldflags="-X sun-panel/global.RUNCODE=release -X sun-panel/global.ISDOCKER=docker" main.go
+RUN if [ -d vendor ]; then go build -mod=vendor -o sun-panel --ldflags="-X sun-panel/global.RUNCODE=release -X sun-panel/global.ISDOCKER=docker" main.go; else GOFLAGS=-mod=mod GOPROXY=https://proxy.golang.org,direct go build -o sun-panel --ldflags="-X sun-panel/global.RUNCODE=release -X sun-panel/global.ISDOCKER=docker" main.go; fi
 
 FROM ${BASE_IMAGE_PREFIX}alpine:latest
 ARG ALPINE_MIRROR=mirrors.aliyun.com
