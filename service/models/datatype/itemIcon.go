@@ -6,6 +6,7 @@ type ItemIconIconInfo struct {
 	Text     string `json:"text"`
 	// BgColor  string `json:"bgColor"`
 	BackgroundColor string `json:"backgroundColor"`
+	FontColor       string `json:"fontColor,omitempty"`
 }
 
 // ItemIconUrl is one additional named address for the same site/card.
