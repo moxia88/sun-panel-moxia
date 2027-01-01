@@ -3,7 +3,7 @@ import { NButton, NColorPicker, NInput, NRadio, NSlider, NUpload } from 'naive-u
 import type { UploadFileInfo } from 'naive-ui'
 import { computed, defineProps, ref } from 'vue'
 import { useMessage } from 'naive-ui'
-import { downloadSiteFavicon, getIconColors, saveSucaiIcon, searchIcons8Icons, searchSucaiIcons } from '@/api/panel/itemIcon'
+import { downloadSiteFavicon, getIconColors, searchIcons8Icons } from '@/api/panel/itemIcon'
 import type { SucaiIcon } from '@/api/panel/itemIcon'
 import { ItemIcon } from '@/components/common'
 import { commonIconUrl } from '@/utils/commonIcons'
@@ -70,9 +70,9 @@ function handleSelectCommonIcon(icon: string) {
   handleChange()
 }
 
-const iconSearchSource = ref<'sucai' | 'iconify' | 'icons8'>('sucai')
+const iconSearchSource = ref<'iconify' | 'icons8'>('iconify')
 const sucaiKeyword = ref('')
-interface IconSearchResult { id: string, title: string, preview: string, source: 'sucai' | 'iconify' | 'icons8' }
+interface IconSearchResult { id: string, title: string, preview: string, source: 'iconify' | 'icons8' }
 const sucaiIcons = ref<IconSearchResult[]>([])
 const sucaiLoading = ref(false)
 const sucaiSavingId = ref('')
@@ -92,10 +92,9 @@ async function handleSearchSucai() {
       })
     }
     else {
-      const searchFn = iconSearchSource.value === 'icons8' ? searchIcons8Icons : searchSucaiIcons
-      const { code, data, msg } = await searchFn<{ list: SucaiIcon[] }>(keyword)
+      const { code, data, msg } = await searchIcons8Icons<{ list: SucaiIcon[] }>(keyword)
       if (code === 0)
-        sucaiIcons.value = (data.list || []).map(icon => ({ ...icon, source: iconSearchSource.value as 'sucai' | 'icons8' }))
+        sucaiIcons.value = (data.list || []).map(icon => ({ ...icon, source: 'icons8' as const }))
       else
         ms.error(msg || 'search failed')
     }
@@ -113,9 +112,7 @@ async function handleSelectSucaiIcon(icon: IconSearchResult) {
     return
   sucaiSavingId.value = icon.id
   try {
-    const { code, data, msg } = icon.source === 'sucai'
-      ? await saveSucaiIcon<{ iconUrl: string }>(icon.id)
-      : await downloadSiteFavicon<{ iconUrl: string }>(icon.preview)
+    const { code, data, msg } = await downloadSiteFavicon<{ iconUrl: string }>(icon.preview)
     if (code === 0 && data.iconUrl) {
       itemIconInfo.value.itemType = 2
       itemIconInfo.value.src = data.iconUrl
@@ -399,9 +396,8 @@ const handleUploadFinish = ({
               <div class="mt-[12px]">
                 <div class="mb-[6px] flex items-center gap-[10px]">
                   <span class="text-sm font-bold text-slate-600">{{ $t('iconItem.onlineIconSearch') }}</span>
-                  <NRadio :checked="iconSearchSource === 'sucai'" value="sucai" name="iconSearchSource" @change="iconSearchSource = 'sucai'">菜鸟图标</NRadio>
-                  <NRadio :checked="iconSearchSource === 'iconify'" value="iconify" name="iconSearchSource" @change="iconSearchSource = 'iconify'">Iconify</NRadio>
-                  <NRadio :checked="iconSearchSource === 'icons8'" value="icons8" name="iconSearchSource" @change="iconSearchSource = 'icons8'">Icons8</NRadio>
+                  <NRadio :checked="iconSearchSource === 'iconify'" value="iconify" name="iconSearchSource" @change="iconSearchSource = 'iconify'">Iconify 图标集</NRadio>
+                  <NRadio :checked="iconSearchSource === 'icons8'" value="icons8" name="iconSearchSource" @change="iconSearchSource = 'icons8'">igoutu.cn</NRadio>
                 </div>
                 <div class="flex gap-[6px]">
                   <NInput v-model:value="sucaiKeyword" size="small" :placeholder="$t('iconItem.sucaiKeyword')" @keydown.enter.prevent="handleSearchSucai" />
