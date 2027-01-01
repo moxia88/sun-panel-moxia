@@ -1,11 +1,16 @@
 package siteFavicon
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"mime"
 	"net"
@@ -73,7 +78,11 @@ func IsPrivateHost(host string) bool {
 
 // ThirdPartyFaviconURLs returns public fallback services in preference order.
 // DuckDuckGo is first (no size choice, original format); Google S2 second
-// (consistent 64px PNG, but returns a generic globe for unknown domains).
+// (consistent 64px PNG, but returns a generic globe for unknown domains);
+// Yandex third (16px PNG, 1x1 transparent placeholder for unknown domains);
+// icon.horse last (up to 256px PNG, generated letter placeholder for unknown
+// domains, marked with the X-Icon-Fallback header). Bing has no public
+// favicon service (bing.com/s2/favicons returns 404), so it is not included.
 func ThirdPartyFaviconURLs(host string) []string {
 	host = strings.ToLower(strings.TrimSpace(host))
 	if IsPrivateHost(host) {
@@ -82,6 +91,8 @@ func ThirdPartyFaviconURLs(host string) []string {
 	return []string{
 		"https://icons.duckduckgo.com/ip3/" + url.PathEscape(host) + ".ico",
 		"https://www.google.com/s2/favicons?domain=" + url.QueryEscape(host) + "&sz=64",
+		"https://favicon.yandex.net/favicon/" + url.PathEscape(host),
+		"https://icon.horse/icon/" + url.PathEscape(host),
 	}
 }
 
@@ -180,7 +191,8 @@ func isThirdPartyFavicon(candidate string) bool {
 		return false
 	}
 	host := strings.ToLower(parsed.Hostname())
-	return host == "icons.duckduckgo.com" || (host == "www.google.com" && strings.HasPrefix(parsed.Path, "/s2/favicons"))
+	return host == "icons.duckduckgo.com" || host == "favicon.yandex.net" || host == "icon.horse" ||
+		(host == "www.google.com" && strings.HasPrefix(parsed.Path, "/s2/favicons"))
 }
 
 type probeResult struct {
@@ -235,6 +247,13 @@ const (
 	probeUnreachable                   // network error: browser may still load it
 )
 
+// isPlaceholderImage detects the 1x1 transparent PNG Yandex returns for
+// unknown domains (a real favicon is never 1x1).
+func isPlaceholderImage(body []byte) bool {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(body))
+	return err == nil && cfg.Width <= 1 && cfg.Height <= 1
+}
+
 func probeImage(rawURL string) (string, probeState) {
 	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -251,6 +270,10 @@ func probeImage(rawURL string) (string, probeState) {
 	if resp.StatusCode != http.StatusOK {
 		return "", probeDrop
 	}
+	if strings.EqualFold(resp.Header.Get("X-Icon-Fallback"), "true") {
+		// icon.horse generated placeholder for an unknown domain.
+		return "", probeDrop
+	}
 	contentType := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
 	if contentType != "" && !strings.HasPrefix(contentType, "image/") && contentType != "application/octet-stream" {
 		return "", probeDrop
@@ -260,6 +283,9 @@ func probeImage(rawURL string) (string, probeState) {
 		return "", probeDrop
 	}
 	if strings.HasPrefix(http.DetectContentType(body), "text/html") {
+		return "", probeDrop
+	}
+	if isPlaceholderImage(body) {
 		return "", probeDrop
 	}
 	sum := sha256.Sum256(body)
@@ -314,6 +340,9 @@ func DownloadImage(rawURL, savePath string, maxSize int64) (*os.File, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP request failed, status code: %d", resp.StatusCode)
 	}
+	if strings.EqualFold(resp.Header.Get("X-Icon-Fallback"), "true") {
+		return nil, errors.New("placeholder icon (X-Icon-Fallback)")
+	}
 	if resp.ContentLength > maxSize {
 		return nil, fmt.Errorf("文件太大，不下载。大小：%d字节", resp.ContentLength)
 	}
@@ -334,6 +363,9 @@ func DownloadImage(rawURL, savePath string, maxSize int64) (*os.File, error) {
 		return nil, errors.New("empty image")
 	}
 	// Some servers label an HTML error page as an image; sniff the real type.
+	if isPlaceholderImage(body) {
+		return nil, errors.New("placeholder icon (1x1)")
+	}
 	if sniffed := http.DetectContentType(body); strings.HasPrefix(sniffed, "text/html") {
 		return nil, errors.New("not an image: text/html")
 	} else if contentType == "" || contentType == "application/octet-stream" {
@@ -502,6 +534,9 @@ func SaveDataURI(dataURI, savePath string, maxSize int64) (*os.File, error) {
 	}
 	if len(body) == 0 || int64(len(body)) > maxSize {
 		return nil, errors.New("empty or oversized image")
+	}
+	if isPlaceholderImage(body) {
+		return nil, errors.New("placeholder icon (1x1)")
 	}
 	if sniffed := http.DetectContentType(body); strings.HasPrefix(sniffed, "text/html") {
 		return nil, errors.New("not an image: text/html")
