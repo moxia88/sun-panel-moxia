@@ -115,7 +115,14 @@
       "nothingText": "你还没有上传过任何图片",
       "path": "文件路径",
       "setWallpaper": "设置为壁纸",
-      "uploadTime": "上传时间"
+      "uploadTime": "上传时间",
+      "multiSelect": "多选",
+      "selectedCount": "已选 {count} 个",
+      "selectAll": "全选",
+      "invertSelect": "反选",
+      "batchDelete": "批量删除",
+      "doneSelect": "完成",
+      "batchDeleteConfirm": "确定删除选中的 {count} 个文件吗？删除后无法恢复，正在被卡片/壁纸使用的图片删掉后会变坏图。"
     },
     "userInfo": {
       "appName": "我的信息",
