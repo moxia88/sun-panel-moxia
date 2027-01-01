@@ -284,7 +284,8 @@
     "localIcons": "本地已存图标",
     "bringDomainPrefix": "带入域名前缀",
     "bringDomain": "带入域名",
-    "bringTitle": "带入标题"
+    "bringTitle": "带入标题",
+    "getTitle": "获取标题"
   },
   "login": {
     "loginButton": "登录",
