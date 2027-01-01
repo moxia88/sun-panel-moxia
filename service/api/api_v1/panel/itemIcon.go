@@ -582,6 +582,74 @@ func (a *ItemIcon) SearchIconifyIcons(c *gin.Context) {
 	apiReturn.SuccessData(c, gin.H{"list": icons})
 }
 
+func flaticonKeyOf(userID uint) string {
+	cfg := models.UserConfig{}
+	if err := global.Db.First(&cfg, "user_id=?", userID).Error; err != nil {
+		return ""
+	}
+	return cfg.FlaticonApiKey
+}
+
+func maskKey(key string) string {
+	if key == "" {
+		return ""
+	}
+	if len(key) <= 8 {
+		return "****"
+	}
+	return key[:4] + "****" + key[len(key)-4:]
+}
+
+// FlaticonKeyStatus reports whether a key is configured (masked only).
+func (a *ItemIcon) FlaticonKeyStatus(c *gin.Context) {
+	userInfo, _ := base.GetCurrentUserInfo(c)
+	key := flaticonKeyOf(userInfo.ID)
+	apiReturn.SuccessData(c, gin.H{"configured": key != "", "masked": maskKey(key)})
+}
+
+// SetFlaticonKey saves (or clears, when empty) the user's Flaticon API key.
+func (a *ItemIcon) SetFlaticonKey(c *gin.Context) {
+	userInfo, _ := base.GetCurrentUserInfo(c)
+	var req struct {
+		ApiKey string `json:"apiKey"`
+	}
+	if err := c.ShouldBindBodyWith(&req, binding.JSON); err != nil {
+		apiReturn.ErrorParamFomat(c, err.Error())
+		return
+	}
+	key := strings.TrimSpace(req.ApiKey)
+	cfg := models.UserConfig{}
+	if err := global.Db.First(&cfg, "user_id=?", userInfo.ID).Error; err != nil {
+		cfg = models.UserConfig{UserId: userInfo.ID, FlaticonApiKey: key, PanelJson: "{}", SearchEngineJson: "{}"}
+		if err := global.Db.Create(&cfg).Error; err != nil {
+			apiReturn.ErrorDatabase(c, err.Error())
+			return
+		}
+	} else if err := global.Db.Model(&models.UserConfig{}).Where("user_id=?", userInfo.ID).Update("FlaticonApiKey", key).Error; err != nil {
+		apiReturn.ErrorDatabase(c, err.Error())
+		return
+	}
+	apiReturn.SuccessData(c, gin.H{"configured": key != "", "masked": maskKey(key)})
+}
+
+// SearchFlaticonIcons searches Flaticon with the user's own API key.
+func (a *ItemIcon) SearchFlaticonIcons(c *gin.Context) {
+	userInfo, _ := base.GetCurrentUserInfo(c)
+	var req struct {
+		Keyword string `json:"keyword"`
+	}
+	if err := c.ShouldBindBodyWith(&req, binding.JSON); err != nil {
+		apiReturn.ErrorParamFomat(c, err.Error())
+		return
+	}
+	icons, err := sucaiIcons.SearchFlaticon(flaticonKeyOf(userInfo.ID), req.Keyword)
+	if err != nil {
+		apiReturn.Error(c, err.Error())
+		return
+	}
+	apiReturn.SuccessData(c, gin.H{"list": icons})
+}
+
 // FillMissingIcons fetches a favicon for every card of the current user that
 // has no image icon yet (text/empty icon, e.g. after a JSON import).
 // dryRun only reports counts. Icons are fetched concurrently with per-host
