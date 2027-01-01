@@ -1,0 +1,54 @@
+// Shared API helpers for the Sun-Panel bookmark extension.
+async function getConfig() {
+  const { server = '', token = '', lastGroupId = null } = await chrome.storage.local.get(['server', 'token', 'lastGroupId'])
+  return { server: server.replace(/\/+$/, ''), token, lastGroupId }
+}
+
+async function api(path, data, token) {
+  const { server } = await getConfig()
+  if (!server)
+    throw new Error('请先填写 Sun-Panel 地址')
+  const res = await fetch(`${server}/api${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { token } : {}) },
+    body: JSON.stringify(data || {}),
+  })
+  const json = await res.json().catch(() => ({}))
+  if (json.code !== 0)
+    throw new Error(json.msg || `请求失败 HTTP ${res.status}`)
+  return json.data
+}
+
+async function login(server, username, password) {
+  await chrome.storage.local.set({ server: server.replace(/\/+$/, '') })
+  const data = await api('/login', { username, password })
+  if (!data?.token)
+    throw new Error('登录失败：未返回 token')
+  await chrome.storage.local.set({ token: data.token })
+  return data.token
+}
+
+async function fetchGroups(token) {
+  const data = await api('/panel/itemIconGroup/getList', {}, token)
+  return data?.list || []
+}
+
+async function addBookmark(token, { title, url, description, groupId }) {
+  // Ask the server for the site's own favicon first; fall back to no icon
+  // (the panel then shows a letter avatar / browser favicon fallback).
+  let icon = null
+  try {
+    const fav = await api('/panel/itemIcon/getSiteFavicon', { url }, token)
+    if (fav?.iconUrl)
+      icon = { itemType: 2, src: fav.iconUrl }
+  }
+  catch { /* icon is optional */ }
+  return api('/panel/itemIcon/edit', {
+    title,
+    url,
+    description: description || '',
+    itemIconGroupId: groupId,
+    openMethod: 2,
+    icon,
+  }, token)
+}
