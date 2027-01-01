@@ -109,3 +109,11 @@ export function getSiteTitle<T>(url: string) {
     data: { url },
   })
 }
+
+export interface DuplicateItem { id: number, title: string, url: string, itemIconGroupId: number, exact: boolean }
+export function checkDuplicate<T>(url: string, excludeId?: number) {
+  return post<T>({
+    url: '/panel/itemIcon/checkDuplicate',
+    data: { url, excludeId: excludeId || 0 },
+  })
+}
