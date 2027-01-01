@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import type { UploadFileInfo } from 'naive-ui'
 import { NButton, NCard, NColorPicker, NGrid, NGridItem, NInput, NInputGroup, NPopconfirm, NSelect, NSlider, NSwitch, NUpload, NUploadDragger, useMessage } from 'naive-ui'
 import { useAuthStore, usePanelState } from '@/store'
 import { set as setUserConfig } from '@/api/panel/userConfig'
-import { flaticonKeyStatus, setFlaticonKey } from '@/api/panel/itemIcon'
-import type { FlaticonKeyStatus } from '@/api/panel/itemIcon'
 import { PanelPanelConfigStyleEnum } from '@/enums/panel'
 import { t } from '@/locales'
 
@@ -87,35 +85,6 @@ function uploadCloud() {
     else
       ms.error(t('apps.baseSettings.configFailed', { message: res.msg }))
   })
-}
-
-const flaticonKeyInput = ref('')
-const flaticonStatus = ref<FlaticonKeyStatus>({ configured: false, masked: '' })
-onMounted(async () => {
-  try {
-    const { code, data } = await flaticonKeyStatus<FlaticonKeyStatus>()
-    if (code === 0 && data)
-      flaticonStatus.value = data
-  }
-  catch {}
-})
-async function saveFlaticonKey() {
-  const key = flaticonKeyInput.value.trim()
-  if (!key)
-    return
-  const { code, data } = await setFlaticonKey<FlaticonKeyStatus>(key)
-  if (code === 0 && data) {
-    flaticonStatus.value = data
-    flaticonKeyInput.value = ''
-    ms.success(t('iconItem.flaticonKeySaved'))
-  }
-}
-async function clearFlaticonKey() {
-  const { code, data } = await setFlaticonKey<FlaticonKeyStatus>('')
-  if (code === 0 && data) {
-    flaticonStatus.value = data
-    ms.success(t('iconItem.flaticonKeyCleared'))
-  }
 }
 
 function resetPanelConfig() {
@@ -217,27 +186,6 @@ function resetPanelConfig() {
       <div class="flex items-center mt-[5px]">
         <span class="mr-[10px]">显示「常用」分组（点击最多的前 10 张）</span>
         <NSwitch v-model:value="panelState.panelConfig.frequentGroupShow" />
-      </div>
-
-      <div class="mt-[10px]">
-        <div class="font-bold">
-          {{ $t('iconItem.flaticonKey') }}
-          <span class="text-xs font-normal text-slate-500">
-            {{ flaticonStatus.configured ? `${$t('iconItem.flaticonKeySet')}（${flaticonStatus.masked}）` : $t('iconItem.flaticonKeyNotSet') }}
-          </span>
-        </div>
-        <div class="flex items-center gap-[8px] mt-[5px]">
-          <NInput v-model:value="flaticonKeyInput" type="password" show-password-on="click" :placeholder="$t('iconItem.flaticonKeyPlaceholder')" />
-          <NButton size="small" type="primary" :disabled="!flaticonKeyInput.trim()" @click="saveFlaticonKey">
-            {{ $t('iconItem.flaticonKeySave') }}
-          </NButton>
-          <NButton v-if="flaticonStatus.configured" size="small" text type="error" @click="clearFlaticonKey">
-            {{ $t('iconItem.flaticonKeyClear') }}
-          </NButton>
-        </div>
-        <div class="text-xs text-slate-500 mt-[2px]">
-          {{ $t('iconItem.flaticonKeyHint') }}
-        </div>
       </div>
 
       <div class="mt-[5px]">
