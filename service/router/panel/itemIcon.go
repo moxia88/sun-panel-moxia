@@ -21,6 +21,7 @@ func InitItemIcon(router *gin.RouterGroup) {
 		r.POST("/panel/itemIcon/getIconColors", itemIcon.GetIconColors)
 		r.POST("/panel/itemIcon/getSiteTitle", itemIcon.GetSiteTitle)
 		r.POST("/panel/itemIcon/checkDuplicate", itemIcon.CheckDuplicate)
+		r.POST("/panel/itemIcon/fillMissingIcons", itemIcon.FillMissingIcons)
 		r.POST("/panel/itemIcon/searchSucaiIcons", itemIcon.SearchSucaiIcons)
 		r.POST("/panel/itemIcon/saveSucaiIcon", itemIcon.SaveSucaiIcon)
 		r.POST("/panel/itemIcon/searchIcons8Icons", itemIcon.SearchIcons8Icons)
