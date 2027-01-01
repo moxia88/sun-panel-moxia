@@ -383,6 +383,24 @@ func (a *ItemIcon) GetIconColors(c *gin.Context) {
 	apiReturn.SuccessData(c, gin.H{"dominant": dominant, "palette": palette})
 }
 
+
+// GetSiteTitle fetches a page title (and description) for auto-filling.
+func (a *ItemIcon) GetSiteTitle(c *gin.Context) {
+	var req struct {
+		Url string `json:"url"`
+	}
+	if err := c.ShouldBindBodyWith(&req, binding.JSON); err != nil {
+		apiReturn.ErrorParamFomat(c, err.Error())
+		return
+	}
+	title, desc, err := siteFavicon.FetchSiteTitle(req.Url)
+	if err != nil {
+		apiReturn.Error(c, "acquisition failed: "+err.Error())
+		return
+	}
+	apiReturn.SuccessData(c, gin.H{"title": title, "description": desc})
+}
+
 // SearchSucaiIcons searches the public sucai999 (菜鸟图标) icon library.
 func (a *ItemIcon) SearchSucaiIcons(c *gin.Context) {
 	var req struct {
