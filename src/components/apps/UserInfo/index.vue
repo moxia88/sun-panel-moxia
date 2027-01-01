@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { FormInst, FormRules } from 'naive-ui'
-import { NButton, NCard, NDivider, NForm, NFormItem, NInput, NSelect, useDialog, useMessage } from 'naive-ui'
-import { ref } from 'vue'
+import type { UploadFileInfo } from 'naive-ui'
+import { NButton, NCard, NDivider, NForm, NFormItem, NInput, NSelect, NUpload, useDialog, useMessage } from 'naive-ui'
+import { ref, watch } from 'vue'
+import { avatarColor, avatarInitial } from '@/utils/avatar'
 import { useAppStore, useAuthStore, usePanelState, useUserStore } from '@/store'
 import { languageOptions } from '@/utils/defaultData'
 import type { Language, Theme } from '@/store/modules/app/helper'
@@ -73,8 +75,53 @@ async function logoutApi() {
   location.reload()// 强制刷新一下页面
 }
 
+const avatarUrl = ref(authStore.userInfo?.headImage || '')
+const avatarError = ref(false)
+watch(() => authStore.userInfo?.headImage, (v) => {
+  avatarUrl.value = v || ''
+  avatarError.value = false
+})
+
+// Backend requires name length 3-15; fall back to username when nickname empty.
+function validName() {
+  let n = (nickName.value || authStore.userInfo?.name || '').trim()
+  if (n.length < 3)
+    n = (authStore.userInfo?.username || n).trim()
+  if (n.length < 3)
+    n = n.padEnd(3, '_')
+  return n.slice(0, 15)
+}
+
+function saveAvatar(headImage: string) {
+  updateInfo(validName(), headImage).then(async ({ code, msg }) => {
+    if (code === 0) {
+      await updateLocalUserInfo()
+      avatarUrl.value = headImage
+      avatarError.value = false
+      ms.success(t('apps.userInfo.avatarSaved'))
+    }
+    else {
+      ms.error(`${t('common.editFail')}:${msg}`)
+    }
+  })
+}
+
+function handleUploadAvatarFinish({ file, event }: { file: UploadFileInfo, event?: ProgressEvent }) {
+  try {
+    const res = JSON.parse((event?.target as XMLHttpRequest).response)
+    if (res.code === 0 && res.data?.imageUrl)
+      saveAvatar(res.data.imageUrl)
+    else
+      ms.error(res.msg || t('common.failed'))
+  }
+  catch {
+    ms.error(t('common.failed'))
+  }
+  return file
+}
+
 function handleSaveInfo() {
-  updateInfo(nickName.value).then(({ code, msg }) => {
+  updateInfo(validName(), authStore.userInfo?.headImage || '').then(({ code, msg }) => {
     if (code === 0) {
       updateLocalUserInfo()
       isEditNickNameStatus.value = false
@@ -145,6 +192,55 @@ function handleChangeTheme(value: Theme) {
           {{ $t('common.username') }}
         </div>
         {{ authStore.userInfo?.username }}
+      </div>
+
+      <div class="mt-[10px]">
+        <div class="text-slate-500 font-bold">
+          {{ $t('apps.userInfo.avatar') }}
+        </div>
+        <div class="flex items-center gap-[12px] mt-[6px]">
+          <img
+            v-if="authStore.userInfo?.headImage && !avatarError"
+            :src="authStore.userInfo.headImage"
+            class="w-[56px] h-[56px] rounded-full object-cover shrink-0"
+            @error="avatarError = true"
+          >
+          <div
+            v-else
+            class="w-[56px] h-[56px] rounded-full shrink-0 flex items-center justify-center text-white text-2xl font-bold select-none"
+            :style="{ backgroundColor: avatarColor(authStore.userInfo?.username) }"
+          >
+            {{ avatarInitial(authStore.userInfo?.name, authStore.userInfo?.username) }}
+          </div>
+          <div class="flex flex-col gap-[6px]">
+            <div class="flex items-center gap-[8px]">
+              <NUpload
+                action="/api/file/uploadImg"
+                :show-file-list="false"
+                name="imgfile"
+                accept="image/*"
+                :headers="{ token: authStore.token }"
+                @finish="handleUploadAvatarFinish"
+              >
+                <NButton size="small" type="info">
+                  {{ $t('apps.userInfo.avatarUpload') }}
+                </NButton>
+              </NUpload>
+              <NButton v-if="authStore.userInfo?.headImage" size="small" text type="error" @click="saveAvatar('')">
+                {{ $t('apps.userInfo.avatarClear') }}
+              </NButton>
+            </div>
+            <div class="text-xs text-slate-400">
+              {{ $t('apps.userInfo.avatarHint') }}
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-[8px] mt-[8px]">
+          <NInput v-model:value="avatarUrl" type="text" :placeholder="$t('apps.userInfo.avatarUrlPlaceholder')" />
+          <NButton size="small" type="primary" @click="saveAvatar(avatarUrl.trim())">
+            {{ $t('apps.userInfo.avatarSave') }}
+          </NButton>
+        </div>
       </div>
 
       <div class="mt-[10px]">
