@@ -1,6 +1,7 @@
+const ext = globalThis.browser || globalThis.chrome
 // Shared API helpers for the Sun-Panel bookmark extension.
 async function getConfig() {
-  const { server = '', token = '', lastGroupId = null } = await chrome.storage.local.get(['server', 'token', 'lastGroupId'])
+  const { server = '', token = '', lastGroupId = null } = await ext.storage.local.get(['server', 'token', 'lastGroupId'])
   return { server: server.replace(/\/+$/, ''), token, lastGroupId }
 }
 
@@ -20,11 +21,11 @@ async function api(path, data, token) {
 }
 
 async function login(server, username, password) {
-  await chrome.storage.local.set({ server: server.replace(/\/+$/, '') })
+  await ext.storage.local.set({ server: server.replace(/\/+$/, '') })
   const data = await api('/login', { username, password })
   if (!data?.token)
     throw new Error('登录失败：未返回 token')
-  await chrome.storage.local.set({ token: data.token })
+  await ext.storage.local.set({ token: data.token })
   return data.token
 }
 
