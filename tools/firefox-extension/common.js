@@ -81,18 +81,20 @@ async function mergeAsAlternate(token, dup, { title, url }) {
   return saved
 }
 
-// Detect a Sun-Panel instance on the current tab: verify the API answers,
-// then read the logged-in token the panel itself stored in localStorage,
-// so no password entry is needed.
+// Detect a Sun-Panel instance on the current tab: verify the API answers
+// (or the panel's own AUTH_TOKEN exists in localStorage), then reuse the
+// logged-in token so no password entry is needed.
 async function detectCurrentTab() {
   const [tab] = await ext.tabs.query({ active: true, currentWindow: true })
   if (!tab?.url || !/^https?:/.test(tab.url))
     throw new Error('当前页不是 http(s) 页面')
   const origin = new URL(tab.url).origin
-  const res = await fetch(`${origin}/api/openness/getAboutDescription`).catch(() => null)
-  const json = res ? await res.json().catch(() => null) : null
-  if (!json || json.code !== 0)
-    throw new Error('当前页不是 Sun-Panel（接口无响应）')
+  // Firefox grants host access on demand; ask for this origin explicitly.
+  try {
+    if (ext.permissions?.request)
+      await ext.permissions.request({ origins: [`${origin}/*`] })
+  }
+  catch { /* already granted or unsupported */ }
   let auth = null
   try {
     const [injected] = await ext.scripting.executeScript({
@@ -102,5 +104,23 @@ async function detectCurrentTab() {
     auth = JSON.parse(injected?.result || 'null')?.data || null
   }
   catch { /* token read is best-effort */ }
+  let apiOk = false
+  let detail = ''
+  for (const path of ['/api/openness/getAboutDescription', '/api/openness/getDisclaimer', '/api/openness/loginConfig']) {
+    try {
+      const res = await fetch(`${origin}${path}`)
+      const json = await res.json().catch(() => null)
+      detail = `HTTP ${res.status}${json ? ` code=${json.code}` : ''}`
+      if (json && (json.code === 0 || json.msg))
+        apiOk = true
+      if (apiOk)
+        break
+    }
+    catch (e) {
+      detail = e.message || String(e)
+    }
+  }
+  if (!apiOk && !auth?.token)
+    throw new Error(`接口无响应（${detail}），请确认面板已更新到最新版且地址可达`)
   return { origin, token: auth?.token || '', username: auth?.userInfo?.username || auth?.userInfo?.name || '' }
 }
