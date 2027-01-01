@@ -47,7 +47,7 @@ const imageStyle = computed(() => {
   const scale = props.itemIcon?.iconScale || 0
   const shape = panelState.panelConfig.iconShape || 'original'
   if (shape !== 'original' && !scale)
-    return { width: '100%', height: '100%', objectFit: 'cover' as const }
+    return { width: '80%', height: '80%', objectFit: 'contain' as const }
   if (isSvg.value) {
     const d = Math.max(10, 35 + scale)
     return { width: `${d}px`, height: `${d}px` }
