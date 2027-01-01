@@ -38,6 +38,7 @@ export interface Icon {
   lanUrl: string
   urls?: Panel.ItemUrl[]
   description: string
+  tags?: string[]
   openMethod: number
 }
 
