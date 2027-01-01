@@ -3,8 +3,8 @@ import { computed, defineEmits, defineProps, ref, watch } from 'vue'
 import type { FormInst, FormRules } from 'naive-ui'
 import { NButton, NForm, NFormItem, NGrid, NGridItem, NInput, NInputGroup, NModal, NSelect, useMessage } from 'naive-ui'
 import IconEditor from './IconEditor.vue'
-import { downloadSiteFavicon, edit, getSiteFaviconCandidates, getSiteTitle } from '@/api/panel/itemIcon'
-import type { SiteFaviconCandidate } from '@/api/panel/itemIcon'
+import { checkDuplicate, downloadSiteFavicon, edit, getListByGroupId, getSiteFaviconCandidates, getSiteTitle } from '@/api/panel/itemIcon'
+import type { DuplicateItem, SiteFaviconCandidate } from '@/api/panel/itemIcon'
 import { getList as getGroupList } from '@/api/panel/itemIconGroup'
 import { t } from '@/locales'
 
@@ -92,6 +92,54 @@ const show = computed({
   },
 })
 
+const dupList = ref<DuplicateItem[]>([])
+const dupShow = ref(false)
+
+async function submitWithDupCheck() {
+  // Only check when creating, or when the URL changed from the original.
+  const urlChanged = !props.itemInfo || props.itemInfo.url !== model.value.url
+  if (urlChanged && model.value.url) {
+    try {
+      const { code, data } = await checkDuplicate<{ list: DuplicateItem[] }>(model.value.url, model.value.id)
+      if (code === 0 && data?.list?.length) {
+        dupList.value = data.list
+        dupShow.value = true
+        return
+      }
+    }
+    catch { /* check is advisory; never block saving */ }
+  }
+  editApi()
+}
+
+async function mergeAsAlternate() {
+  const target = dupList.value[0]
+  dupShow.value = false
+  submitLoading.value = true
+  try {
+    const { code, data } = await getListByGroupId<{ list: Panel.Info[] }>(target.itemIconGroupId)
+    const existing = code === 0 ? data.list.find(i => i.id === target.id) : null
+    if (!existing)
+      throw new Error('not found')
+    existing.urls = existing.urls || []
+    if (!existing.urls.some(u => u.url === model.value.url) && existing.url !== model.value.url)
+      existing.urls.push({ name: model.value.title || '备用链接', url: model.value.url, lanUrl: model.value.lanUrl || '' })
+    const res = await edit<Panel.ItemInfo>(existing)
+    if (res.code === 0) {
+      ms.success(`已合并到「${target.title}」的备用链接`)
+      show.value = false
+      emit('done', res.data)
+    }
+    else {
+      ms.error(`${t('common.saveFail')}:${res.msg}`)
+    }
+  }
+  catch {
+    ms.error(t('common.saveFail'))
+  }
+  submitLoading.value = false
+}
+
 async function editApi() {
   submitLoading.value = true
   try {
@@ -116,7 +164,7 @@ const handleValidateButtonClick = (e: MouseEvent) => {
   e.preventDefault()
   formRef.value?.validate((errors) => {
     if (!errors)
-      editApi()
+      submitWithDupCheck()
   })
 }
 
@@ -305,6 +353,24 @@ function getGroupListOptions() {
       </NForm>
     </div>
 
+
+    <NModal v-model:show="dupShow" preset="card" size="small" style="width: 460px;border-radius: 1rem;" title="⚠️ 相同域名已存在">
+      <div style="font-size:13px;margin-bottom:8px">
+        这个域名已经添加过 {{ dupList.length }} 张卡片：
+      </div>
+      <div v-for="d in dupList" :key="d.id" style="padding:6px 0;border-bottom:1px solid rgba(128,128,128,.25);font-size:13px">
+        <b>{{ d.title }}</b>
+        <span v-if="d.exact" style="color:#e53935">（地址完全相同）</span>
+        <div style="opacity:.65;word-break:break-all">{{ d.url }}</div>
+      </div>
+      <template #footer>
+        <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+          <NButton @click="dupShow = false">取消</NButton>
+          <NButton type="primary" @click="mergeAsAlternate">合并为备用链接</NButton>
+          <NButton type="warning" @click="dupShow = false; editApi()">仍然添加</NButton>
+        </div>
+      </template>
+    </NModal>
     <NModal v-model:show="iconCandidateShow" preset="card" size="small" style="width: 480px;border-radius: 1rem;" :title="$t('iconItem.chooseIcon')">
       <div class="grid grid-cols-4 gap-[10px]">
         <button
