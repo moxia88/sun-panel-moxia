@@ -221,3 +221,9 @@ come from the configured mirrors).
 - Tags: tags_json per card, comma-separated in the editor, shown on the
   card, matched by search, click a tag to filter by it; included in
   JSON export/import.
+- Account card (top-left, logged-in only): avatar + display name +
+  username, admin badge for role 1; fallback is the initial letter on a
+  per-username hash colour so accounts are distinguishable. Clicking it
+  opens AppStarter at UserInfo, where the avatar can be uploaded
+  (/api/file/uploadImg), set by URL, or cleared via /user/updateInfo
+  (headImage); the card updates immediately.
