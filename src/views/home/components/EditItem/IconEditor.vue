@@ -3,7 +3,7 @@ import { NButton, NColorPicker, NInput, NRadio, NSlider, NUpload } from 'naive-u
 import type { UploadFileInfo } from 'naive-ui'
 import { computed, defineProps, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
-import { downloadSiteFavicon, getIconColors, searchFlaticonIcons, searchIconifyIcons, searchIcons8Icons } from '@/api/panel/itemIcon'
+import { downloadSiteFavicon, getIconColors, searchIconifyIcons, searchIcons8Icons } from '@/api/panel/itemIcon'
 import type { SucaiIcon } from '@/api/panel/itemIcon'
 import { deletes as deleteFiles, getList as getFileList } from '@/api/system/file'
 import { ItemIcon } from '@/components/common'
@@ -74,9 +74,9 @@ function handleSelectCommonIcon(icon: string) {
   handleChange()
 }
 
-const iconSearchSource = ref<'iconify' | 'icons8' | 'flaticon'>('iconify')
+const iconSearchSource = ref<'iconify' | 'icons8'>('iconify')
 const sucaiKeyword = ref('')
-interface IconSearchResult { id: string, title: string, preview: string, detailUrl?: string, source: 'iconify' | 'icons8' | 'flaticon' }
+interface IconSearchResult { id: string, title: string, preview: string, detailUrl?: string, source: 'iconify' | 'icons8' }
 const sucaiIcons = ref<IconSearchResult[]>([])
 const sucaiLoading = ref(false)
 const sucaiSavingId = ref('')
@@ -93,13 +93,6 @@ async function handleSearchSucai() {
       const { code, data, msg } = await searchIconifyIcons<{ list: SucaiIcon[] }>(keyword)
       if (code === 0)
         sucaiIcons.value = (data.list || []).map(icon => ({ ...icon, source: 'iconify' as const }))
-      else
-        ms.error(msg || 'search failed')
-    }
-    else if (iconSearchSource.value === 'flaticon') {
-      const { code, data, msg } = await searchFlaticonIcons<{ list: SucaiIcon[] }>(keyword)
-      if (code === 0)
-        sucaiIcons.value = (data.list || []).map(icon => ({ ...icon, source: 'flaticon' as const }))
       else
         ms.error(msg || 'search failed')
     }
@@ -124,7 +117,7 @@ async function handleSelectSucaiIcon(icon: IconSearchResult) {
     return
   sucaiSavingId.value = icon.id
   try {
-    const { code, data, msg } = await downloadSiteFavicon<{ iconUrl: string }>(icon.detailUrl || icon.preview)
+    const { code, data, msg } = await downloadSiteFavicon<{ iconUrl: string }>(icon.preview?.startsWith('data:image/') ? icon.preview : (icon.detailUrl || icon.preview))
     if (code === 0 && data.iconUrl) {
       itemIconInfo.value.itemType = 2
       itemIconInfo.value.src = data.iconUrl
@@ -468,7 +461,6 @@ const handleUploadFinish = ({
                   <span class="text-sm font-bold text-slate-600">{{ $t('iconItem.onlineIconSearch') }}</span>
                   <NRadio :checked="iconSearchSource === 'iconify'" value="iconify" name="iconSearchSource" @change="iconSearchSource = 'iconify'">Iconify 图标集</NRadio>
                   <NRadio :checked="iconSearchSource === 'icons8'" value="icons8" name="iconSearchSource" @change="iconSearchSource = 'icons8'">igoutu.cn</NRadio>
-                  <NRadio :checked="iconSearchSource === 'flaticon'" value="flaticon" name="iconSearchSource" @change="iconSearchSource = 'flaticon'">Flaticon</NRadio>
                 </div>
                 <div class="flex flex-wrap gap-[6px]">
                   <NInput v-model:value="sucaiKeyword" class="min-w-[140px] flex-1" size="small" :placeholder="$t('iconItem.sucaiKeyword')" @keydown.enter.prevent="handleSearchSucai" />
@@ -502,7 +494,7 @@ const handleUploadFinish = ({
                     <img :src="icon.preview" class="h-[26px] w-[26px] object-contain" :alt="icon.title">
                   </button>
                 </div>
-                <div class="mt-[6px] text-xs text-slate-400">{{ iconSearchSource === 'icons8' ? $t('iconItem.icons8Tip') : iconSearchSource === 'flaticon' ? $t('iconItem.flaticonTip') : $t('iconItem.sucaiTip') }}</div>
+                <div class="mt-[6px] text-xs text-slate-400">{{ iconSearchSource === 'icons8' ? $t('iconItem.icons8Tip') : $t('iconItem.sucaiTip') }}</div>
               </div>
             </div>
           </div>
