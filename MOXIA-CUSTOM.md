@@ -195,3 +195,9 @@ come from the configured mirrors).
   restarting or updating the container no longer logs everyone out.
 - Multi-select management per group: the checkbox button next to a group
   title enters selection mode with select-all / invert / batch delete.
+- Icon shape (Style settings): original (unchanged, default), rounded
+  square, square, circle, squircle, or custom corner radius 0-50%.
+  Non-original shapes clip every icon to the same shape.
+- Chrome/Firefox bookmark extensions under tools/ (duplicate-domain
+  merge prompt, panel detection/auto-login; Firefox build signed via
+  AMO unlisted distribution).
