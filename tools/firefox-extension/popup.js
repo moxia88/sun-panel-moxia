@@ -25,7 +25,7 @@ async function init() {
   }
   catch (e) {
     $('loginBox').hidden = false
-    msg(`登录已失效，请重新登录（${e.message}）`)
+    msg(`连接服务器失败（${e.message}）。若弹出权限确认请点允许；地址没变不用重新登录，关掉弹窗再打开试试`)
   }
 }
 
