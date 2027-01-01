@@ -54,6 +54,11 @@ const apps = ref<App[]>([
     icon: 'material-symbols-image-outline',
   },
   {
+    name: '链接体检',
+    componentName: 'LinkCheck',
+    icon: 'material-symbols:heart-check-outline',
+  },
+  {
     name: t('apps.imageCleanup.appName'),
     componentName: 'ImageCleanup',
     icon: 'material-symbols-delete',
