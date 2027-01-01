@@ -64,7 +64,7 @@ const textColor = computed(() => {
       <!-- 图标 -->
       <div class="app-icon-info-icon relative w-[70px] h-[70px]" :title="linkTitle">
         <div class="w-[70px] h-full flex items-center justify-center ">
-          <ItemIcon :item-icon="itemInfo?.icon" :fallback-text="itemInfo?.title" force-background="transparent" :size="50" class="overflow-hidden rounded-xl" />
+          <ItemIcon :item-icon="itemInfo?.icon" :fallback-text="itemInfo?.title" force-background="transparent" :size="50" class="overflow-hidden" />
           <button v-if="additionalLinkCount" type="button" class="absolute left-1 top-1 z-10 flex h-5 w-5 items-center justify-center rounded-full bg-black/55 transition hover:bg-emerald-600" :title="$t('iconItem.switchLink')" @click.stop="itemInfo && emit('switchLinks', $event, itemInfo)"><img :src="commonIconUrl('mdi:link-variant')" class="h-3.5 w-3.5" style="filter: invert(1)" alt=""></button>
         <span v-if="additionalLinkCount" class="absolute right-1 top-1 rounded-full bg-black/55 px-1.5 text-[10px] leading-4 text-white">+{{ additionalLinkCount }}</span>
         </div>
@@ -91,7 +91,7 @@ const textColor = computed(() => {
     <!-- 极简(小)图标（APP） -->
     <div v-if="style === PanelPanelConfigStyleEnum.icon" class="app-icon-small">
       <div
-        class="app-icon-small-icon relative overflow-hidden rounded-2xl sunpanel w-[70px] h-[70px] mx-auto rounded-2xl transition-all duration-200 hover:shadow-[0_0_20px_10px_rgba(0,0,0,0.2)]"
+        class="app-icon-small-icon relative sunpanel w-[70px] h-[70px] mx-auto transition-all duration-200 hover:shadow-[0_0_20px_10px_rgba(0,0,0,0.2)]"
         :title="linkTitle"
       >
         <ItemIcon :item-icon="itemInfo?.icon" :fallback-text="itemInfo?.title" :force-background="resolvedBackground" />
