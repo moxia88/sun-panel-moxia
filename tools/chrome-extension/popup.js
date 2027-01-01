@@ -5,7 +5,7 @@ async function init() {
   const { server, token, lastGroupId } = await getConfig()
   $('server').value = server
   $('server2').value = server
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+  const [tab] = await ext.tabs.query({ active: true, currentWindow: true })
   if (tab) {
     $('title').value = tab.title || ''
     $('url').value = tab.url || ''
@@ -63,7 +63,7 @@ $('addBtn').onclick = async () => {
       return
     }
     await addBookmark(token, { title, url, description: $('desc').value.trim(), groupId })
-    await chrome.storage.local.set({ lastGroupId: groupId })
+    await ext.storage.local.set({ lastGroupId: groupId })
     msg('✅ 已添加到 Sun-Panel', true)
     setTimeout(() => window.close(), 900)
   }
