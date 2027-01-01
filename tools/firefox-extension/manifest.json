@@ -27,7 +27,8 @@
     "storage",
     "activeTab",
     "contextMenus",
-    "notifications"
+    "notifications",
+    "scripting"
   ],
   "version": "1.0.0",
   "browser_specific_settings": {
