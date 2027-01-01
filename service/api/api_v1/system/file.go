@@ -58,7 +58,7 @@ func (a *FileApi) UploadImg(c *gin.Context) {
 		mFile := models.File{}
 		mFile.AddFile(userInfo.ID, f.Filename, fileExt, filepath)
 		apiReturn.SuccessData(c, gin.H{
-			"imageUrl": filepath[1:],
+			"imageUrl": normalizeWebPath(filepath),
 		})
 	}
 }
@@ -91,7 +91,7 @@ func (a *FileApi) UploadFiles(c *gin.Context) {
 			// 像数据库添加记录
 			mFile := models.File{}
 			mFile.AddFile(userInfo.ID, f.Filename, fileExt, filepath)
-			succMap[f.Filename] = filepath[1:]
+			succMap[f.Filename] = normalizeWebPath(filepath)
 		}
 	}
 
@@ -112,16 +112,74 @@ func (a *FileApi) GetList(c *gin.Context) {
 
 	data := []map[string]interface{}{}
 	for _, v := range list {
+		ext := strings.ToLower(v.Ext)
+		if ext == "" {
+			ext = strings.ToLower(path.Ext(v.Src))
+		}
+		var size int64
+		for _, candidate := range []string{v.Src, strings.TrimPrefix(normalizeWebPath(v.Src), "/")} {
+			if info, err := os.Stat(candidate); err == nil {
+				size = info.Size()
+				break
+			}
+		}
 		data = append(data, map[string]interface{}{
-			"src":        v.Src[1:],
+			"src":        normalizeWebPath(v.Src),
 			"fileName":   v.FileName,
 			"id":         v.ID,
 			"createTime": v.CreatedAt,
 			"updateTime": v.UpdatedAt,
 			"path":       v.Src,
+			"ext":        ext,
+			"size":       size,
+			"kind":       fileKind(v.FileName, ext, size),
 		})
 	}
 	apiReturn.SuccessListData(c, data, count)
+}
+
+
+// normalizeWebPath turns any historical stored form ("./uploads/...",
+// "uploads/...", "/uploads/...") into a root-relative URL ("/uploads/...").
+// The old code blindly cut the first character, which turned favicon
+// records stored as "uploads/..." (filepath.Join drops the "./") into
+// broken "ploads/..." URLs.
+func normalizeWebPath(src string) string {
+	clean := strings.ReplaceAll(strings.TrimSpace(src), "\\", "/")
+	clean = strings.TrimPrefix(clean, "./")
+	if !strings.HasPrefix(clean, "/") {
+		clean = "/" + clean
+	}
+	return clean
+}
+
+// fileKind classifies a stored file as "icon" (site favicon / online icon
+// cached by the panel) or "wallpaper" (image the user uploaded). Cached
+// icons are recorded with the site host ("github.com"), "favicon" or
+// "sucai999" as fileName, while uploads keep the original file name with
+// an image extension.
+func fileKind(fileName, ext string, size int64) string {
+	name := strings.ToLower(strings.TrimSpace(fileName))
+	if name == "favicon" || name == "sucai999" || ext == ".ico" {
+		return "icon"
+	}
+	imageExts := []string{".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif"}
+	hasImageExt := false
+	for _, e := range imageExts {
+		if strings.HasSuffix(name, e) {
+			hasImageExt = true
+			break
+		}
+	}
+	if !hasImageExt {
+		// Host-like name recorded by favicon caching.
+		return "icon"
+	}
+	if ext == ".svg" && size > 0 && size < 256*1024 &&
+		!strings.Contains(name, "wallpaper") && !strings.Contains(name, "background") {
+		return "icon"
+	}
+	return "wallpaper"
 }
 
 func (a *FileApi) Deletes(c *gin.Context) {
