@@ -21,6 +21,7 @@ async function init() {
     if (lastGroupId && groups.some(g => g.id === lastGroupId))
       $('group').value = String(lastGroupId)
     $('addBox').hidden = false
+    $('detectBtn').hidden = true
   }
   catch (e) {
     $('loginBox').hidden = false
@@ -113,6 +114,7 @@ $('detectBtn').onclick = async () => {
     if (token) {
       await ext.storage.local.set({ server: origin, token })
       $('loginBox').hidden = true
+      $('detectBtn').hidden = true
       await init()
       msg(`✅ 已检测到 Sun-Panel 并自动登录${username ? `（${username}）` : ''}`, true)
     }
