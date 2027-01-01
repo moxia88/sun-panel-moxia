@@ -103,26 +103,6 @@ export function searchIconifyIcons<T>(keyword: string) {
   })
 }
 
-export function searchFlaticonIcons<T>(keyword: string) {
-  return post<T>({
-    url: '/panel/itemIcon/searchFlaticonIcons',
-    data: { keyword },
-  })
-}
-
-export interface FlaticonKeyStatus { configured: boolean, masked: string }
-
-export function flaticonKeyStatus<T>() {
-  return post<T>({ url: '/panel/itemIcon/flaticonKeyStatus', data: {} })
-}
-
-export function setFlaticonKey<T>(apiKey: string) {
-  return post<T>({
-    url: '/panel/itemIcon/setFlaticonKey',
-    data: { apiKey },
-  })
-}
-
 export function getIconColors<T>(url: string) {
   return post<T>({
     url: '/panel/itemIcon/getIconColors',
