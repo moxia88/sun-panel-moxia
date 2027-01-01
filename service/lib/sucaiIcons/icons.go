@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -27,37 +28,70 @@ type Icon struct {
 }
 
 func fetchPage(pageURL string) (*goquery.Document, error) {
-	req, err := http.NewRequest(http.MethodGet, pageURL, nil)
-	if err != nil {
-		return nil, err
+	source := "图标站"
+	if strings.Contains(pageURL, "igoutu.cn") {
+		source = "igoutu"
 	}
-	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Accept", "text/html,application/xhtml+xml")
-	req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-	client := &http.Client{Timeout: 15 * time.Second}
+	transport := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   5 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		MaxIdleConnsPerHost:   4,
+	}
+	client := &http.Client{Timeout: 20 * time.Second, Transport: transport}
+
 	var resp *http.Response
+	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
-			time.Sleep(time.Duration(attempt*2) * time.Second)
+			// Backoff 1s, then 2s between attempts.
+			time.Sleep(time.Duration(attempt) * time.Second)
 		}
-		var err error
+		// Fresh request each attempt: a failed/timed-out request cannot be reused.
+		req, err := http.NewRequest(http.MethodGet, pageURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("%s 请求失败，请稍后再试或先用 Iconify", source)
+		}
+		req.Header.Set("User-Agent", userAgent)
+		req.Header.Set("Accept", "text/html,application/xhtml+xml")
+		req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
+
 		resp, err = client.Do(req)
 		if err != nil {
-			return nil, err
+			// Network errors (TLS handshake timeout, connection reset, DNS)
+			// are transient on these sites: retry instead of giving up.
+			lastErr = err
+			resp = nil
+			continue
 		}
-		if resp.StatusCode != http.StatusTooManyRequests {
-			break
+		if resp.StatusCode == http.StatusTooManyRequests {
+			resp.Body.Close()
+			resp = nil
+			lastErr = fmt.Errorf("http 429")
+			continue
 		}
-		resp.Body.Close()
+		break
+	}
+	if resp == nil {
+		if lastErr != nil && strings.Contains(lastErr.Error(), "429") {
+			return nil, fmt.Errorf("%s 请求太频繁被限流，稍等一分钟再搜，或先用 Iconify", source)
+		}
+		return nil, fmt.Errorf("%s 连接超时，已重试3次，请稍后再试或先用 Iconify", source)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, fmt.Errorf("请求太频繁被限流（HTTP 429），稍等一分钟再搜，或先用 Iconify / Icons8")
-	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		return nil, fmt.Errorf("%s 返回 HTTP %d，请稍后再试或先用 Iconify", source, resp.StatusCode)
 	}
-	return goquery.NewDocumentFromReader(io.LimitReader(resp.Body, 4*1024*1024))
+	doc, err := goquery.NewDocumentFromReader(io.LimitReader(resp.Body, 4*1024*1024))
+	if err != nil {
+		return nil, fmt.Errorf("%s 页面读取失败，请稍后再试或先用 Iconify", source)
+	}
+	return doc, nil
 }
 
 // Search queries the public sucai999 (菜鸟图标) search page. The site has no
