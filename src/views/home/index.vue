@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { AppIcon, AppStarter, EditItem, NotePanel } from './components'
 import { Clock, SearchBox, SystemMonitor } from '@/components/deskModule'
 import { SvgIcon } from '@/components/common'
-import { deletes, getListByGroupId, saveSort } from '@/api/panel/itemIcon'
+import { deletes, getListByGroupId, recordClick, saveSort } from '@/api/panel/itemIcon'
 import { getList as getGroupList, saveSort as saveGroupSort } from '@/api/panel/itemIconGroup'
 
 import { setTitle, updateLocalUserInfo } from '@/utils/cmn'
@@ -14,6 +14,7 @@ import { PanelPanelConfigStyleEnum, PanelStateNetworkModeEnum } from '@/enums'
 import { VisitMode } from '@/enums/auth'
 import { router } from '@/router'
 import { t } from '@/locales'
+import { matchesKeyword } from '@/utils/pinyinSearch'
 
 interface ItemGroup extends Panel.ItemIconGroup {
   sortStatus?: boolean
@@ -128,6 +129,25 @@ function openPage(openMethod: number, url: string, title?: string) {
   }
 }
 
+function reportClick(item?: Panel.ItemInfo | null) {
+  if (item?.id && authStore.visitMode === VisitMode.VISIT_MODE_LOGIN) {
+    item.clickCount = (item.clickCount || 0) + 1
+    recordClick(item.id)
+  }
+}
+
+function handleTagClick(tag: string) {
+  window.dispatchEvent(new CustomEvent('sun-panel:search', { detail: tag }))
+  scrollContainerRef.value?.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+const frequentItems = computed(() =>
+  items.value.flatMap(group => group.items || [])
+    .filter(item => (item.clickCount || 0) > 0)
+    .sort((a, b) => (b.clickCount || 0) - (a.clickCount || 0))
+    .slice(0, 10),
+)
+
 function handleItemClick(itemGroupIndex: number, item: Panel.ItemInfo) {
   const group = filterItems.value[itemGroupIndex]
   if (group && isSelectMode(group)) {
@@ -146,6 +166,7 @@ function handleItemClick(itemGroupIndex: number, item: Panel.ItemInfo) {
   if (item.lanUrl === '')
     jumpUrl = item.url
 
+  reportClick(item)
   openPage(item.openMethod, jumpUrl, item.title)
 }
 
@@ -154,6 +175,7 @@ const siteSearchItems = computed(() =>
 )
 
 function handleOpenSearchItem(item: Panel.ItemInfo) {
+  reportClick(item)
   let jumpUrl = (panelState.networkMode === PanelStateNetworkModeEnum.lan ? item.lanUrl : item.url) as string
   if (!jumpUrl)
     jumpUrl = item.url
@@ -198,6 +220,7 @@ function handleRightMenuSelect(key: string | number) {
     const link = currentRightSelectItem.value.urls?.[index]
     if (link) {
       const linkUrl = panelState.networkMode === PanelStateNetworkModeEnum.lan && link.lanUrl ? link.lanUrl : link.url
+      reportClick(currentRightSelectItem.value)
       openPage(currentRightSelectItem.value.openMethod, linkUrl, `${currentRightSelectItem.value.title} · ${link.name}`)
     }
     return
@@ -427,20 +450,24 @@ onMounted(() => {
 function itemFrontEndSearch(keyword?: string) {
   keyword = keyword?.trim()
   if (keyword !== '' && panelState.panelConfig.searchBoxSearchIcon) {
-    const filteredData = ref<ItemGroup[]>([])
+    const filteredData: ItemGroup[] = []
     for (let i = 0; i < items.value.length; i++) {
-      const element = items.value[i].items?.filter((item: Panel.ItemInfo) => {
-        return (
-          item.title.toLowerCase().includes(keyword?.toLowerCase() ?? '')
-          || item.url.toLowerCase().includes(keyword?.toLowerCase() ?? '')
-          || item.description?.toLowerCase().includes(keyword?.toLowerCase() ?? '')
-          || (item.urls || []).some(link => link.name.toLowerCase().includes(keyword?.toLowerCase() ?? '') || link.url.toLowerCase().includes(keyword?.toLowerCase() ?? '') || (link.lanUrl || '').toLowerCase().includes(keyword?.toLowerCase() ?? ''))
-        )
-      })
+      const group = items.value[i]
+      const element = group.items?.filter((item: Panel.ItemInfo) =>
+        matchesKeyword(keyword as string, [
+          item.title,
+          item.url,
+          item.lanUrl,
+          item.description,
+          group.title,
+          ...(item.tags || []),
+          ...(item.urls || []).flatMap(link => [link.name, link.url, link.lanUrl]),
+        ]),
+      )
       if (element && element.length > 0)
-        filteredData.value.push({ items: element, hoverStatus: false })
+        filteredData.push({ items: element, hoverStatus: false })
     }
-    filterItems.value = filteredData.value
+    filterItems.value = filteredData
   }
   else {
     filterItems.value = items.value
@@ -533,6 +560,29 @@ function handleAddItem(itemIconGroupId?: number) {
             />
           </div>
 
+          <!-- 常用：点击最多的前 10 张快捷入口 -->
+          <div v-if="panelState.panelConfig.frequentGroupShow !== false && frequentItems.length && filterItems === items" class="item-list mt-[50px]">
+            <div class="text-white text-xl font-extrabold mb-[20px] ml-[10px] flex items-center">
+              <span class="text-shadow select-none">常用</span>
+            </div>
+            <div :class="panelState.panelConfig.iconStyle === PanelPanelConfigStyleEnum.info ? 'icon-info-box' : 'icon-small-box'">
+              <div v-for="item in frequentItems" :key="`freq-${item.id}`" class="relative">
+                <AppIcon
+                  class="cursor-pointer"
+                  :item-info="item"
+                  :icon-text-color="panelState.panelConfig.iconTextColor"
+                  :icon-text-info-hide-description="panelState.panelConfig.iconTextInfoHideDescription || false"
+                  :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
+                  :style="panelState.panelConfig.iconStyle === PanelPanelConfigStyleEnum.info ? 0 : 1"
+                  @click="reportClick(item); openPage(item.openMethod, (panelState.networkMode === PanelStateNetworkModeEnum.lan && item.lanUrl) ? item.lanUrl : item.url, item.title)"
+                  @switch-links="handleSwitchLinks"
+                  @tag-click="handleTagClick"
+                />
+                <span class="absolute right-1 top-1 rounded-full bg-emerald-600/80 px-1.5 text-[10px] leading-4 text-white">{{ item.clickCount }}</span>
+              </div>
+            </div>
+          </div>
+
           <!-- 组纵向排列：长按分组标题可拖动排序 -->
           <VueDraggable
             v-model="filterItems" item-key="id" :animation="300"
@@ -600,6 +650,7 @@ function handleAddItem(itemIconGroupId?: number) {
                       :style="0"
                       @click="handleItemClick(itemGroupIndex, item)"
                       @switch-links="handleSwitchLinks"
+                      @tag-click="handleTagClick"
                     />
                   </div>
 
@@ -641,6 +692,7 @@ function handleAddItem(itemIconGroupId?: number) {
                       :style="1"
                       @click="handleItemClick(itemGroupIndex, item)"
                       @switch-links="handleSwitchLinks"
+                      @tag-click="handleTagClick"
                     />
                   </div>
 
