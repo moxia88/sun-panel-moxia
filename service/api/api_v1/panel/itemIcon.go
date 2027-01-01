@@ -289,10 +289,11 @@ func (a *ItemIcon) GetSiteFavicon(c *gin.Context) {
 
 	// Downloading failed (for example the server cannot reach the icon CDN),
 	// but a public third-party icon URL can still be hot-linked by the browser.
-	if thirdParty := siteFavicon.ThirdPartyFaviconURLs(siteURL.Hostname()); len(thirdParty) > 0 {
-		// Google is last because it returns a generic globe image even for
-		// unknown domains, whereas DuckDuckGo may return an empty body.
-		resp := panelApiStructs.ItemIconGetSiteFaviconResp{IconUrl: thirdParty[len(thirdParty)-1]}
+	if thirdParty := siteFavicon.ThirdPartyFaviconURLs(siteURL.Hostname()); len(thirdParty) > 1 {
+		// Hot-link Google (index 1): it returns a generic globe even for
+		// unknown domains, whereas DuckDuckGo may return an empty body and
+		// Yandex/icon.horse placeholders must not be saved as real icons.
+		resp := panelApiStructs.ItemIconGetSiteFaviconResp{IconUrl: thirdParty[1]}
 		apiReturn.SuccessData(c, resp)
 		return
 	}
@@ -338,6 +339,10 @@ func (a *ItemIcon) GetSiteFaviconCandidates(c *gin.Context) {
 			source = "DuckDuckGo"
 		case strings.Contains(u, "google.com/s2/favicons"):
 			source = "Google"
+		case strings.Contains(u, "favicon.yandex.net"):
+			source = "Yandex"
+		case strings.Contains(u, "icon.horse"):
+			source = "icon.horse"
 		case strings.HasSuffix(u, "/favicon.ico"):
 			source = "favicon.ico"
 		}
@@ -733,8 +738,9 @@ func fetchAndCacheFavicon(userID uint, rawURL string) (string, error) {
 		}
 		return "/" + filepath.ToSlash(strings.TrimPrefix(fileName, "./")), nil
 	}
-	if thirdParty := siteFavicon.ThirdPartyFaviconURLs(siteURL.Hostname()); len(thirdParty) > 0 {
-		return thirdParty[len(thirdParty)-1], nil
+	if thirdParty := siteFavicon.ThirdPartyFaviconURLs(siteURL.Hostname()); len(thirdParty) > 1 {
+		// Google hot-link fallback, see GetSiteFavicon.
+		return thirdParty[1], nil
 	}
 	if lastErr != nil {
 		return "", lastErr
