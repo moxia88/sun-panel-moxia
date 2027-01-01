@@ -19,6 +19,8 @@ if (!panelState.panelConfig.iconShape)
   panelState.panelConfig.iconShape = 'original'
 if (panelState.panelConfig.iconRadius === undefined)
   panelState.panelConfig.iconRadius = 22
+if (panelState.panelConfig.frequentGroupShow === undefined)
+  panelState.panelConfig.frequentGroupShow = true
 const iconShapeOptions = [
   { label: '原始（不统一）', value: 'original' },
   { label: '圆角方形', value: 'rounded' },
@@ -179,6 +181,11 @@ function resetPanelConfig() {
         <div class="flex items-center mt-[5px]">
           <NSwitch v-model:value="panelState.panelConfig.iconTextIconHideTitle" />
         </div>
+      </div>
+
+      <div class="flex items-center mt-[5px]">
+        <span class="mr-[10px]">显示「常用」分组（点击最多的前 10 张）</span>
+        <NSwitch v-model:value="panelState.panelConfig.frequentGroupShow" />
       </div>
 
       <div class="mt-[5px]">
