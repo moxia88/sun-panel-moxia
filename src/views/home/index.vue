@@ -145,7 +145,17 @@ const frequentItems = computed(() =>
   items.value.flatMap(group => group.items || [])
     .filter(item => (item.clickCount || 0) > 0)
     .sort((a, b) => (b.clickCount || 0) - (a.clickCount || 0))
-    .slice(0, 10),
+    .slice(0, 10)
+    // Show the full card (icon + title + domain) so it can be opened
+    // directly from here; domain fills in when no description is set.
+    .map((item) => {
+      let domain = ''
+      try {
+        domain = new URL(item.url).hostname
+      }
+      catch {}
+      return { ...item, description: item.description || domain }
+    }),
 )
 
 function handleItemClick(itemGroupIndex: number, item: Panel.ItemInfo) {
@@ -578,7 +588,6 @@ function handleAddItem(itemIconGroupId?: number) {
                   @switch-links="handleSwitchLinks"
                   @tag-click="handleTagClick"
                 />
-                <span class="absolute right-1 top-1 rounded-full bg-emerald-600/80 px-1.5 text-[10px] leading-4 text-white">{{ item.clickCount }}</span>
               </div>
             </div>
           </div>
