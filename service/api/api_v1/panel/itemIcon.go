@@ -563,6 +563,25 @@ func (a *ItemIcon) SearchIcons8Icons(c *gin.Context) {
 	apiReturn.SuccessData(c, gin.H{"list": icons})
 }
 
+// SearchIconifyIcons proxies Iconify search server-side with embedded
+// data-URI previews so the grid renders on networks that cannot reach
+// api.iconify.design from the browser.
+func (a *ItemIcon) SearchIconifyIcons(c *gin.Context) {
+	var req struct {
+		Keyword string `json:"keyword"`
+	}
+	if err := c.ShouldBindBodyWith(&req, binding.JSON); err != nil {
+		apiReturn.ErrorParamFomat(c, err.Error())
+		return
+	}
+	icons, err := sucaiIcons.SearchIconify(req.Keyword)
+	if err != nil {
+		apiReturn.Error(c, err.Error())
+		return
+	}
+	apiReturn.SuccessData(c, gin.H{"list": icons})
+}
+
 // FillMissingIcons fetches a favicon for every card of the current user that
 // has no image icon yet (text/empty icon, e.g. after a JSON import).
 // dryRun only reports counts. Icons are fetched concurrently with per-host
