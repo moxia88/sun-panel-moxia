@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { NLayout, NLayoutContent, NLayoutSider, NSpace } from 'naive-ui'
 import { useAuthStore } from '@/store'
 import { AppLoader, RoundCardModal, SvgIcon } from '@/components/common'
@@ -13,6 +13,7 @@ interface App {
 }
 const props = defineProps<{
   visible: boolean
+  initialComponent?: string
 }>()
 
 const emit = defineEmits<{
@@ -20,6 +21,10 @@ const emit = defineEmits<{
 }>()
 
 const componentName = ref('UserInfo')
+watch(() => props.visible, (visible) => {
+  if (visible && props.initialComponent)
+    componentName.value = props.initialComponent
+})
 const collapsed = ref(false)
 const screenWidth = ref(0)
 const isSmallScreen = ref(false)
