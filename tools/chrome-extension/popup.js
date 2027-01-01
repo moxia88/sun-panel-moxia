@@ -57,6 +57,11 @@ $('addBtn').onclick = async () => {
   msg('添加中…', true)
   try {
     const { token } = await getConfig()
+    const dups = await checkDuplicate(token, url)
+    if (dups.length && !confirm(`相同域名已存在 ${dups.length} 张卡片：\n${dups.map(d => `· ${d.title}${d.exact ? '（地址完全相同）' : ''}`).join('\n')}\n\n仍然添加吗？`)) {
+      msg('已取消（重复域名）')
+      return
+    }
     await addBookmark(token, { title, url, description: $('desc').value.trim(), groupId })
     await chrome.storage.local.set({ lastGroupId: groupId })
     msg('✅ 已添加到 Sun-Panel', true)
