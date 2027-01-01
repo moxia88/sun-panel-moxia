@@ -312,7 +312,17 @@
     "bringTitle": "带入标题",
     "getTitle": "获取标题",
     "moveToGroup": "移动到分组",
-    "moveSuccess": "已移动到「{group}」"
+    "moveSuccess": "已移动到「{group}」",
+    "flaticonTip": "图标来自 Flaticon，免费使用需署名（保留出处链接）",
+    "flaticonKey": "Flaticon API Key",
+    "flaticonKeyPlaceholder": "在 api.flaticon.com 申请后粘贴到这里",
+    "flaticonKeySet": "已设置",
+    "flaticonKeyNotSet": "未设置",
+    "flaticonKeySave": "保存 Key",
+    "flaticonKeyClear": "清除",
+    "flaticonKeySaved": "Flaticon API Key 已保存",
+    "flaticonKeyCleared": "Flaticon API Key 已清除",
+    "flaticonKeyHint": "每个账户单独保存，不回显完整 Key；填好后图标搜索里会出现 Flaticon 来源。免费图标需署名。"
   },
   "login": {
     "loginButton": "登录",
