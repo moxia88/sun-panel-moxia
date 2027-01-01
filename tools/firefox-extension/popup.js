@@ -102,3 +102,24 @@ $('stillBtn').onclick = async () => {
   catch (e) { msg(`添加失败：${e.message}`) }
 }
 $('cancelBtn').onclick = () => { $('dupBox').hidden = true; pendingAdd = null; msg('已取消') }
+
+$('detectBtn').onclick = async () => {
+  msg('检测中…', true)
+  try {
+    const { origin, token, username } = await detectCurrentTab()
+    $('server').value = origin
+    $('server2').value = origin
+    if (username) { $('username').value = username; $('username2').value = username }
+    if (token) {
+      await ext.storage.local.set({ server: origin, token })
+      $('loginBox').hidden = true
+      await init()
+      msg(`✅ 已检测到 Sun-Panel 并自动登录${username ? `（${username}）` : ''}`, true)
+    }
+    else {
+      $('loginBox').hidden = false
+      msg('检测到 Sun-Panel 地址已填好，但当前页未登录，请输入账号密码')
+    }
+  }
+  catch (e) { msg(`检测失败：${e.message}`) }
+}
