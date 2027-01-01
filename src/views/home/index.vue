@@ -615,7 +615,7 @@ function handleAddItem(itemIconGroupId?: number) {
                   :icon-text-color="panelState.panelConfig.iconTextColor"
                   :icon-text-info-hide-description="panelState.panelConfig.iconTextInfoHideDescription || false"
                   :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
-                  :style="panelState.panelConfig.iconStyle === PanelPanelConfigStyleEnum.info ? 0 : 1"
+                  :icon-style="panelState.panelConfig.iconStyle === PanelPanelConfigStyleEnum.info ? 0 : 1"
                   @click="reportClick(item); openPage(item.openMethod, (panelState.networkMode === PanelStateNetworkModeEnum.lan && item.lanUrl) ? item.lanUrl : item.url, item.title)"
                   @switch-links="handleSwitchLinks"
                   @tag-click="handleTagClick"
@@ -688,7 +688,7 @@ function handleAddItem(itemIconGroupId?: number) {
                       :icon-text-color="panelState.panelConfig.iconTextColor"
                       :icon-text-info-hide-description="panelState.panelConfig.iconTextInfoHideDescription || false"
                       :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
-                      :style="0"
+                      :icon-style="0"
                       @click="handleItemClick(itemGroupIndex, item)"
                       @switch-links="handleSwitchLinks"
                       @tag-click="handleTagClick"
@@ -702,7 +702,7 @@ function handleAddItem(itemIconGroupId?: number) {
                       :icon-text-color="panelState.panelConfig.iconTextColor"
                       :icon-text-info-hide-description="panelState.panelConfig.iconTextInfoHideDescription || false"
                       :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
-                      :style="0"
+                      :icon-style="0"
                       @click="handleAddItem(itemGroup.id)"
                     />
                   </div>
@@ -730,7 +730,7 @@ function handleAddItem(itemIconGroupId?: number) {
                       :icon-text-color="panelState.panelConfig.iconTextColor"
                       :icon-text-info-hide-description="!panelState.panelConfig.iconTextInfoHideDescription"
                       :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
-                      :style="1"
+                      :icon-style="1"
                       @click="handleItemClick(itemGroupIndex, item)"
                       @switch-links="handleSwitchLinks"
                       @tag-click="handleTagClick"
@@ -744,7 +744,7 @@ function handleAddItem(itemIconGroupId?: number) {
                       :icon-text-color="panelState.panelConfig.iconTextColor"
                       :icon-text-info-hide-description="!panelState.panelConfig.iconTextInfoHideDescription"
                       :icon-text-icon-hide-title="panelState.panelConfig.iconTextIconHideTitle || false"
-                      :style="1"
+                      :icon-style="1"
                       @click="handleAddItem(itemGroup.id)"
                     />
                   </div>
