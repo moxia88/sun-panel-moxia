@@ -104,7 +104,7 @@
       "groupName": "Group name"
     },
     "uploadsFileManager": {
-      "alertText": "Here you can manage wallpapers and icons you have uploaded.",
+      "alertText": "Wallpapers and cached site icons are managed separately",
       "appName": "Upload File Management",
       "copyFailed": "Copy failed",
       "copyLink": "Copy link",
@@ -122,7 +122,10 @@
       "invertSelect": "Invert",
       "batchDelete": "Delete selected",
       "doneSelect": "Done",
-      "batchDeleteConfirm": "Delete the {count} selected files? This cannot be undone; images in use by cards/wallpaper will break."
+      "batchDeleteConfirm": "Delete the {count} selected files? This cannot be undone; images in use by cards/wallpaper will break.",
+      "tabAll": "All",
+      "tabWallpaper": "Wallpapers",
+      "tabIcon": "Icons"
     },
     "userInfo": {
       "appName": "My Information",
