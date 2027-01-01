@@ -140,6 +140,18 @@
       "preview": "Cleanup preview ({shown} of {count})",
       "orphan": "No record",
       "done": "Cleaned {count} unused images, freed {size}"
+    },
+    "iconFill": {
+      "appName": "Icon Fill",
+      "alert": "Scans your cards without an image icon (e.g. text-only after a JSON import) and fetches each site's favicon in one click. Existing icons, background and font colours are untouched. Large libraries take a while.",
+      "total": "All cards",
+      "missing": "Missing icons",
+      "fillAll": "Fill all missing icons",
+      "filling": "Filling, please wait…",
+      "rescan": "Rescan",
+      "none": "No cards are missing icons",
+      "done": "Filled {filled}, failed {failed}. Refresh the homepage to see them",
+      "failedList": "{count} cards got no icon (site unreachable or no favicon); add manually:"
     }
   },
   "common": {
