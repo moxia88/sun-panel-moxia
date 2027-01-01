@@ -132,3 +132,50 @@ export function fillMissingIcons<T>(dryRun: boolean, force = false) {
     data: { dryRun, force },
   })
 }
+
+export interface LinkCheckItem {
+  itemId: number
+  title: string
+  name: string
+  url: string
+  status: number
+  ms: number
+  ok: boolean
+  slow: boolean
+  error?: string
+  finalUrl?: string
+}
+
+export interface LinkCheckResult {
+  total: number
+  dead: number
+  slow: number
+  list: LinkCheckItem[]
+}
+
+export function checkLinks<T>() {
+  return post<T>({ url: '/panel/itemIcon/checkLinks', data: {} })
+}
+
+export function recordClick(id: number) {
+  return post({ url: '/panel/itemIcon/recordClick', data: { id } }).catch(() => {})
+}
+
+export interface DuplicateGroup {
+  host: string
+  items: { id: number, title: string, url: string, itemIconGroupId: number }[]
+}
+
+export interface DuplicateGroupsResult {
+  groups: DuplicateGroup[]
+  groupCount: number
+  extraCount: number
+}
+
+export function duplicateGroups<T>() {
+  return post<T>({ url: '/panel/itemIcon/duplicateGroups', data: {} })
+}
+
+export function mergeDuplicates<T>(host = '') {
+  return post<T>({ url: '/panel/itemIcon/mergeDuplicates', data: { host } })
+}
