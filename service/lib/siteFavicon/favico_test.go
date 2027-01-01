@@ -19,8 +19,17 @@ func TestPrivateHostsNeverUseThirdParty(t *testing.T) {
 	if IsPrivateHost("example.com") {
 		t.Fatal("example.com should be public")
 	}
-	if urls := ThirdPartyFaviconURLs("example.com"); len(urls) != 2 {
-		t.Fatalf("expected two third-party fallbacks, got %v", urls)
+	urls := ThirdPartyFaviconURLs("example.com")
+	if len(urls) != 4 {
+		t.Fatalf("expected four third-party fallbacks, got %v", urls)
+	}
+	for i, want := range []string{"icons.duckduckgo.com", "www.google.com/s2/favicons", "favicon.yandex.net/favicon/example.com", "icon.horse/icon/example.com"} {
+		if !strings.Contains(urls[i], want) {
+			t.Fatalf("fallback %d should contain %s, got %s", i, want, urls[i])
+		}
+		if !isThirdPartyFavicon(urls[i]) {
+			t.Fatalf("fallback %d not recognised as third-party: %s", i, urls[i])
+		}
 	}
 }
 
