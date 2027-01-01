@@ -117,3 +117,18 @@ export function checkDuplicate<T>(url: string, excludeId?: number) {
     data: { url, excludeId: excludeId || 0 },
   })
 }
+
+export interface FillMissingIconsResult {
+  total: number
+  missing: number
+  filled: number
+  failed: number
+  failedTitles: string[]
+}
+
+export function fillMissingIcons<T>(dryRun: boolean) {
+  return post<T>({
+    url: '/panel/itemIcon/fillMissingIcons',
+    data: { dryRun },
+  })
+}
