@@ -151,7 +151,10 @@
       "rescan": "Rescan",
       "none": "No cards are missing icons",
       "done": "Filled {filled}, failed {failed}. Refresh the homepage to see them",
-      "failedList": "{count} cards got no icon (site unreachable or no favicon); add manually:"
+      "failedList": "{count} cards got no icon (site unreachable or no favicon); add manually:",
+      "forceAll": "Refetch all icons",
+      "forceTitle": "Refetch all icons?",
+      "forceContent": "Refetches every card's site favicon and overwrites existing icons (background/font colours kept). Useful when imported icons are broken or generic globes. Large libraries take a while."
     }
   },
   "common": {
