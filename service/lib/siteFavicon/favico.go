@@ -429,3 +429,43 @@ func getFaviconURL(rawURL string) ([]string, error) {
 	}
 	return result, nil
 }
+
+// FetchSiteTitle returns og:title or <title> of a page, plus meta description.
+func FetchSiteTitle(rawURL string) (string, string, error) {
+	parsed, err := NormalizeSiteURL(rawURL)
+	if err != nil {
+		return "", "", err
+	}
+	req, err := http.NewRequest(http.MethodGet, parsed.String(), nil)
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("User-Agent", browserUserAgent)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml")
+	resp, err := httpClient().Do(req)
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	doc, err := goquery.NewDocumentFromReader(io.LimitReader(resp.Body, 2*1024*1024))
+	if err != nil {
+		return "", "", err
+	}
+	title := strings.TrimSpace(doc.Find(`meta[property="og:title"]`).First().AttrOr("content", ""))
+	if title == "" {
+		title = strings.TrimSpace(doc.Find("title").First().Text())
+	}
+	title = strings.Join(strings.Fields(title), " ")
+	desc := strings.TrimSpace(doc.Find(`meta[name="description"]`).First().AttrOr("content", ""))
+	if desc == "" {
+		desc = strings.TrimSpace(doc.Find(`meta[property="og:description"]`).First().AttrOr("content", ""))
+	}
+	desc = strings.Join(strings.Fields(desc), " ")
+	if title == "" {
+		return "", "", fmt.Errorf("title not found")
+	}
+	return title, desc, nil
+}
