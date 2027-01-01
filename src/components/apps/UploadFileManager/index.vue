@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NAlert, NButton, NButtonGroup, NCard, NCheckbox, NEllipsis, NGrid, NGridItem, NImage, NImageGroup, NSpin, useDialog, useMessage } from 'naive-ui'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { deletes, getList } from '@/api/system/file'
 import { set as savePanelConfig } from '@/api/panel/userConfig'
 import { RoundCardModal, SvgIcon } from '@/components/common'
@@ -20,6 +20,33 @@ const panelStore = usePanelState()
 const loading = ref(false)
 const selectMode = ref(false)
 const selectedIds = ref<number[]>([])
+// Default to wallpapers: this manager was originally for uploaded
+// wallpapers, cached site icons now have their own tab.
+const activeTab = ref<'all' | 'wallpaper' | 'icon'>('wallpaper')
+
+function fileKind(item: File.Info): 'icon' | 'wallpaper' {
+  if (item.kind)
+    return item.kind
+  const name = (item.fileName || '').toLowerCase()
+  if (name === 'favicon' || name === 'sucai999' || item.ext === '.ico')
+    return 'icon'
+  return /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/.test(name) ? 'wallpaper' : 'icon'
+}
+
+const counts = computed(() => ({
+  all: imageList.value.length,
+  wallpaper: imageList.value.filter(item => fileKind(item) === 'wallpaper').length,
+  icon: imageList.value.filter(item => fileKind(item) === 'icon').length,
+}))
+
+const visibleList = computed(() =>
+  activeTab.value === 'all' ? imageList.value : imageList.value.filter(item => fileKind(item) === activeTab.value),
+)
+
+function setTab(tab: 'all' | 'wallpaper' | 'icon') {
+  activeTab.value = tab
+  selectedIds.value = []
+}
 
 function toggleSelect(id: number) {
   const i = selectedIds.value.indexOf(id)
@@ -30,11 +57,11 @@ function toggleSelect(id: number) {
 }
 
 function selectAll() {
-  selectedIds.value = imageList.value.map(item => item.id as number)
+  selectedIds.value = visibleList.value.map(item => item.id as number)
 }
 
 function invertSelect() {
-  const all = imageList.value.map(item => item.id as number)
+  const all = visibleList.value.map(item => item.id as number)
   selectedIds.value = all.filter(id => !selectedIds.value.includes(id))
 }
 
@@ -140,7 +167,18 @@ onMounted(() => {
     <NAlert type="info" :bordered="false">
       {{ $t('apps.uploadsFileManager.alertText') }}
     </NAlert>
-    <div v-if="imageList.length" class="flex flex-wrap items-center gap-2 mt-2">
+    <NButtonGroup class="mt-2">
+      <NButton size="small" :type="activeTab === 'wallpaper' ? 'primary' : 'default'" @click="setTab('wallpaper')">
+        {{ $t('apps.uploadsFileManager.tabWallpaper') }} ({{ counts.wallpaper }})
+      </NButton>
+      <NButton size="small" :type="activeTab === 'icon' ? 'primary' : 'default'" @click="setTab('icon')">
+        {{ $t('apps.uploadsFileManager.tabIcon') }} ({{ counts.icon }})
+      </NButton>
+      <NButton size="small" :type="activeTab === 'all' ? 'primary' : 'default'" @click="setTab('all')">
+        {{ $t('apps.uploadsFileManager.tabAll') }} ({{ counts.all }})
+      </NButton>
+    </NButtonGroup>
+    <div v-if="visibleList.length" class="flex flex-wrap items-center gap-2 mt-2">
       <NButton v-if="!selectMode" size="small" @click="selectMode = true">
         {{ $t('apps.uploadsFileManager.multiSelect') }}
       </NButton>
@@ -155,12 +193,12 @@ onMounted(() => {
       </template>
     </div>
     <div class="flex justify-center mt-2">
-      <div v-if="imageList.length === 0 && !loading" class="flex">
+      <div v-if="visibleList.length === 0 && !loading" class="flex">
         {{ $t('apps.uploadsFileManager.nothingText') }}
       </div>
       <NImageGroup v-else>
         <NGrid cols="2 300:2 600:4 900:6 1100:9" :x-gap="5" :y-gap="5">
-          <NGridItem v-for=" item, index in imageList" :key="index">
+          <NGridItem v-for="item in visibleList" :key="item.id">
             <NCard size="small" style="border-radius: 5px;" :bordered="true" :class="selectMode && selectedIds.includes(item.id as number) ? 'outline outline-2 outline-emerald-500' : ''">
               <template #cover>
                 <div class="card transparent-grid relative" @click="selectMode && toggleSelect(item.id as number)">
@@ -186,7 +224,7 @@ onMounted(() => {
                         <SvgIcon icon="mdi-information-box-outline" />
                       </template>
                     </NButton>
-                    <NButton size="tiny" tertiary style="cursor: pointer;" :title="$t('apps.uploadsFileManager.setWallpaper')" @click="handleSetWallpaper(item.src)">
+                    <NButton v-if="fileKind(item) === 'wallpaper'" size="tiny" tertiary style="cursor: pointer;" :title="$t('apps.uploadsFileManager.setWallpaper')" @click="handleSetWallpaper(item.src)">
                       <template #icon>
                         <SvgIcon icon="lucide:wallpaper" />
                       </template>
