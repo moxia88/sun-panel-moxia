@@ -49,6 +49,11 @@ const apps = ref<App[]>([
     icon: 'tabler:file-upload',
   },
   {
+    name: t('apps.iconFill.appName'),
+    componentName: 'IconFill',
+    icon: 'material-symbols-image-outline',
+  },
+  {
     name: t('apps.imageCleanup.appName'),
     componentName: 'ImageCleanup',
     icon: 'material-symbols-delete',
