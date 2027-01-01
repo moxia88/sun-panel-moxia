@@ -178,11 +178,19 @@ come from the configured mirrors).
 - Favicon candidate picker: "Get icon" lists verified site icons first and
   only calls DuckDuckGo/Google when the site itself provides none; broken
   or placeholder candidates are filtered out.
-- Online icon search in the icon editor with three sources: 菜鸟图标
-  (icon.sucai999.com), Iconify (api.iconify.design) and Icons8
-  (igoutu.cn). Picking an icon caches it locally. Dark icons are
-  recolored white for dark tiles; brand colors are kept. Check each
-  source's license/attribution terms before commercial use.
+- Online icon search in the icon editor with two sources: Iconify icon
+  sets (icon-sets.iconify.design, via api.iconify.design) and igoutu.cn
+  (Icons8). Picking an icon caches it locally. Keyword helper buttons fill
+  the search box from the card's domain prefix, domain or title. Saved
+  local icons are listed under the search box (first 24 / total) for
+  one-click reuse or deletion. Check each source's license/attribution
+  terms before commercial use.
+- Icon pixel adjust: per-icon ±20px centred scaling with a fixed outer
+  frame, so icons can be fine-tuned without breaking the grid.
+- Per-icon font colour, plus server-side dominant-colour/palette
+  extraction for cross-origin icons the browser canvas cannot read.
+- Auto-fetch site title: leaving the URL field fills an empty title (and
+  description) from the page; a "Get title" button refetches on demand.
 - Login sessions persist in the database for 30 days (sliding), so
   restarting or updating the container no longer logs everyone out.
 - Multi-select management per group: the checkbox button next to a group
