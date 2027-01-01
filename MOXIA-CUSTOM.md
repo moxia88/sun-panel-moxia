@@ -227,9 +227,3 @@ come from the configured mirrors).
   opens AppStarter at UserInfo, where the avatar can be uploaded
   (/api/file/uploadImg), set by URL, or cleared via /user/updateInfo
   (headImage); the card updates immediately.
-- Flaticon icon search (user's own API key): key stored per user in
-  user_configs.flaticon_api_key (never returned in full, masked status
-  only, set/clear in Style settings). Backend exchanges it for a bearer
-  token (cached ~24h), searches /v3/search/icons/priority and embeds
-  previews as data URIs; selection reuses the download-save flow. Free
-  Flaticon icons require attribution (noted in UI).
