@@ -549,6 +549,7 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 	userInfo, _ := base.GetCurrentUserInfo(c)
 	var req struct {
 		DryRun bool `json:"dryRun"`
+		Force  bool `json:"force"`
 	}
 	_ = c.ShouldBindBodyWith(&req, binding.JSON)
 
@@ -560,7 +561,16 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 	missing := []models.ItemIcon{}
 	for _, it := range items {
 		decodeItemIcon(&it)
-		if (it.Icon.ItemType != 2 && it.Icon.ItemType != 3) || strings.TrimSpace(it.Icon.Src) == "" {
+		src := strings.TrimSpace(it.Icon.Src)
+		// Broken local icon (e.g. imported JSON pointing at uploads that do
+		// not exist on this server) renders as a fallback letter: count it.
+		brokenLocal := false
+		if strings.HasPrefix(src, "/uploads/") || strings.HasPrefix(src, "uploads/") {
+			if _, err := os.Stat(strings.TrimPrefix(src, "/")); err != nil {
+				brokenLocal = true
+			}
+		}
+		if req.Force || (it.Icon.ItemType != 2 && it.Icon.ItemType != 3) || src == "" || brokenLocal {
 			if strings.TrimSpace(it.Url) != "" || strings.TrimSpace(it.LanUrl) != "" {
 				missing = append(missing, it)
 			}
