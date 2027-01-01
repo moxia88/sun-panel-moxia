@@ -23,6 +23,7 @@ const props = withDefaults(defineProps<Prop>(), {
 
 const emit = defineEmits<{
   (e: 'switchLinks', event: MouseEvent, item: Panel.ItemInfo): void
+  (e: 'tagClick', tag: string): void
 }>()
 
 const panelState = usePanelState()
@@ -79,6 +80,9 @@ const textColor = computed(() => {
               {{ itemInfo?.title }}
             </NEllipsis>
           </div>
+          <div v-if="itemInfo?.tags?.length" class="flex flex-wrap gap-[4px] mt-[2px]">
+            <span v-for="tag in itemInfo.tags" :key="tag" class="cursor-pointer rounded-full bg-black/25 px-[6px] text-[10px] leading-4 opacity-80 hover:opacity-100" @click.stop="emit('tagClick', tag)">#{{ tag }}</span>
+          </div>
           <div v-if="!iconTextInfoHideDescription" class="app-icon-info-text-box-description">
             <NEllipsis :line-clamp="2" class="text-xs">
               {{ itemInfo?.description }}
@@ -105,6 +109,9 @@ const textColor = computed(() => {
         :title="itemInfo?.title"
       >
         <span>{{ itemInfo?.title }}</span>
+        <span v-if="itemInfo?.tags?.length" class="block">
+          <span v-for="tag in itemInfo.tags" :key="tag" class="mx-[2px] cursor-pointer text-[10px] opacity-70 hover:opacity-100" @click.stop="emit('tagClick', tag)">#{{ tag }}</span>
+        </span>
       </div>
     </div>
   </div>
