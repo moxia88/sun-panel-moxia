@@ -11,10 +11,6 @@
     ]
   },
   "description": "一键把当前网页添加到自己的 Sun-Panel 导航站（自托管 Docker 版）",
-  "host_permissions": [
-    "http://*/*",
-    "https://*/*"
-  ],
   "icons": {
     "128": "icons/icon128.png",
     "16": "icons/icon16.png",
@@ -30,7 +26,7 @@
     "notifications",
     "scripting"
   ],
-  "version": "1.0.3",
+  "version": "1.0.4",
   "browser_specific_settings": {
     "gecko": {
       "id": "sun-panel-bookmark@moxia88",
@@ -41,5 +37,9 @@
         ]
       }
     }
-  }
+  },
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ]
 }
