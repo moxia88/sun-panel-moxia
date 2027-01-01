@@ -53,6 +53,8 @@ declare namespace Panel {
         iconTextColor?:string
         iconBackgroundOpacity?:number
         iconBackgroundColor?:string
+        iconShape?:string
+        iconRadius?:number
         iconTextInfoHideDescription?:boolean
         iconTextIconHideTitle?:boolean
         logoText?:string
