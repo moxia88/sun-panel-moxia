@@ -7,8 +7,10 @@ async function getConfig() {
 
 async function ensureHostPermission(server) {
   try {
-    if (ext.permissions?.request)
-      await ext.permissions.request({ origins: [`${new URL(server).origin}/*`] })
+    if (ext.permissions?.request) {
+      const u = new URL(server)
+      await ext.permissions.request({ origins: [`${u.protocol}//${u.hostname}/*`] })
+    }
   }
   catch { /* already granted or unsupported */ }
 }
@@ -100,8 +102,10 @@ async function detectCurrentTab() {
   const origin = new URL(tab.url).origin
   // Firefox grants host access on demand; ask for this origin explicitly.
   try {
-    if (ext.permissions?.request)
-      await ext.permissions.request({ origins: [`${origin}/*`] })
+    if (ext.permissions?.request) {
+      const ou = new URL(origin)
+      await ext.permissions.request({ origins: [`${ou.protocol}//${ou.hostname}/*`] })
+    }
   }
   catch { /* already granted or unsupported */ }
   let auth = null
