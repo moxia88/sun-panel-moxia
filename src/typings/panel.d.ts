@@ -18,6 +18,8 @@ declare namespace Panel {
         lanUrl?: string
         urls?: ItemUrl[]
         description?: string
+        clickCount?: number
+        tags?: string[]
         openMethod: number
         itemIconGroupId ?:number
     }
@@ -73,6 +75,7 @@ declare namespace Panel {
         systemMonitorShowTitle?:boolean
         systemMonitorPublicVisitModeShow?:boolean
         netModeChangeButtonShow?:boolean
+        frequentGroupShow?:boolean
     }
 
     interface userConfig{
