@@ -540,3 +540,147 @@ func (a *ItemIcon) SearchIcons8Icons(c *gin.Context) {
 	}
 	apiReturn.SuccessData(c, gin.H{"list": icons})
 }
+
+// FillMissingIcons fetches a favicon for every card of the current user that
+// has no image icon yet (text/empty icon, e.g. after a JSON import).
+// dryRun only reports counts. Icons are fetched concurrently with per-host
+// de-duplication; existing background/font/scale settings are preserved.
+func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
+	userInfo, _ := base.GetCurrentUserInfo(c)
+	var req struct {
+		DryRun bool `json:"dryRun"`
+	}
+	_ = c.ShouldBindBodyWith(&req, binding.JSON)
+
+	var items []models.ItemIcon
+	if err := global.Db.Where("user_id=?", userInfo.ID).Find(&items).Error; err != nil {
+		apiReturn.ErrorDatabase(c, err.Error())
+		return
+	}
+	missing := []models.ItemIcon{}
+	for _, it := range items {
+		decodeItemIcon(&it)
+		if (it.Icon.ItemType != 2 && it.Icon.ItemType != 3) || strings.TrimSpace(it.Icon.Src) == "" {
+			if strings.TrimSpace(it.Url) != "" || strings.TrimSpace(it.LanUrl) != "" {
+				missing = append(missing, it)
+			}
+		}
+	}
+	result := gin.H{"total": len(items), "missing": len(missing), "filled": 0, "failed": 0, "failedTitles": []string{}}
+	if req.DryRun || len(missing) == 0 {
+		apiReturn.SuccessData(c, result)
+		return
+	}
+
+	type outcome struct {
+		item  models.ItemIcon
+		icon  string
+		err   error
+	}
+	// De-duplicate by host so mirror cards share one fetch.
+	hosts := map[string][]models.ItemIcon{}
+	order := []string{}
+	for _, it := range missing {
+		u := it.Url
+		if u == "" {
+			u = it.LanUrl
+		}
+		host := u
+		if parsed, err := url.Parse(u); err == nil && parsed.Host != "" {
+			host = parsed.Host
+		}
+		if _, ok := hosts[host]; !ok {
+			order = append(order, host)
+		}
+		hosts[host] = append(hosts[host], it)
+	}
+	sem := make(chan struct{}, 8)
+	done := make(chan outcome, len(order))
+	for _, host := range order {
+		go func(host string) {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			first := hosts[host][0]
+			u := first.Url
+			if u == "" {
+				u = first.LanUrl
+			}
+			icon, err := fetchAndCacheFavicon(userInfo.ID, u)
+			done <- outcome{item: first, icon: icon, err: err}
+		}(host)
+	}
+	filled, failed := 0, 0
+	failedTitles := []string{}
+	for range order {
+		o := <-done
+		host := o.item.Url
+		if host == "" {
+			host = o.item.LanUrl
+		}
+		if parsed, err := url.Parse(host); err == nil && parsed.Host != "" {
+			host = parsed.Host
+		}
+		for _, it := range hosts[host] {
+			if o.err != nil || o.icon == "" {
+				failed++
+				if len(failedTitles) < 50 {
+					failedTitles = append(failedTitles, it.Title)
+				}
+				continue
+			}
+			it.Icon.ItemType = 2
+			it.Icon.Src = o.icon
+			normalizeItemIcon(&it)
+			if err := global.Db.Model(&models.ItemIcon{}).Where("id=? AND user_id=?", it.ID, userInfo.ID).Update("IconJson", it.IconJson).Error; err != nil {
+				failed++
+				continue
+			}
+			filled++
+		}
+	}
+	result["filled"] = filled
+	result["failed"] = failed
+	result["failedTitles"] = failedTitles
+	apiReturn.SuccessData(c, result)
+}
+
+// fetchAndCacheFavicon mirrors GetSiteFavicon: site icon first, third-party
+// hot-link as fallback for public hosts.
+func fetchAndCacheFavicon(userID uint, rawURL string) (string, error) {
+	siteURL, err := siteFavicon.NormalizeSiteURL(rawURL)
+	if err != nil {
+		return "", err
+	}
+	candidates, err := siteFavicon.FaviconCandidates(siteURL.String())
+	if err != nil {
+		return "", err
+	}
+	configUpload := global.Config.GetValueString("base", "source_path")
+	now := time.Now()
+	savePath := filepath.Join(configUpload, fmt.Sprintf("%d", now.Year()), fmt.Sprintf("%d", int(now.Month())), fmt.Sprintf("%d", now.Day()))
+	if err := os.MkdirAll(savePath, 0o755); err != nil {
+		return "", err
+	}
+	var lastErr error
+	for _, candidate := range candidates {
+		imgInfo, downloadErr := siteFavicon.DownloadImage(candidate, savePath, 1024*1024)
+		if downloadErr != nil {
+			lastErr = downloadErr
+			continue
+		}
+		fileName := imgInfo.Name()
+		_ = imgInfo.Close()
+		mFile := models.File{}
+		if _, err := mFile.AddFile(userID, siteURL.Host, filepath.Ext(fileName), fileName); err != nil {
+			return "", err
+		}
+		return "/" + filepath.ToSlash(strings.TrimPrefix(fileName, "./")), nil
+	}
+	if thirdParty := siteFavicon.ThirdPartyFaviconURLs(siteURL.Hostname()); len(thirdParty) > 0 {
+		return thirdParty[len(thirdParty)-1], nil
+	}
+	if lastErr != nil {
+		return "", lastErr
+	}
+	return "", fmt.Errorf("favicon not found")
+}
