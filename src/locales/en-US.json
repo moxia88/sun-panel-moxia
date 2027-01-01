@@ -284,7 +284,8 @@
     "localIcons": "Saved local icons",
     "bringDomainPrefix": "Domain prefix",
     "bringDomain": "Domain",
-    "bringTitle": "Title"
+    "bringTitle": "Title",
+    "getTitle": "Get title"
   },
   "login": {
     "loginButton": "Login",
