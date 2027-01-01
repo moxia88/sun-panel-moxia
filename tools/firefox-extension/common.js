@@ -20,16 +20,53 @@ async function api(path, data, token) {
   if (!server)
     throw new Error('请先填写 Sun-Panel 地址')
   await ensureHostPermission(server)
-  const res = await fetch(`${server}/api${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { token } : {}) },
-    body: JSON.stringify(data || {}),
-  })
-  const json = await res.json().catch(() => ({}))
-  if (json.code !== 0)
-    throw new Error(json.msg || `请求失败 HTTP ${res.status}`)
-  return json.data
+  try {
+    const res = await fetch(`${server}/api${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { token } : {}) },
+      body: JSON.stringify(data || {}),
+    })
+    const json = await res.json().catch(() => ({}))
+    if (json.code !== 0)
+      throw new Error(json.msg || `请求失败 HTTP ${res.status}`)
+    return json.data
+  }
+  catch (e) {
+    if (!/NetworkError|Failed to fetch|Load failed/i.test(e.message))
+      throw e
+    return apiViaTab(server, path, data, token)
+  }
 }
+// Firefox may block extension-origin fetches to LAN addresses. Fallback:
+// run the same request inside a tab opened on the panel origin (same-origin).
+async function apiViaTab(server, path, data, token) {
+  const origin = new URL(server).origin
+  const tabs = await ext.tabs.query({})
+  let tab = tabs.find(t => t.url && t.url.startsWith(origin))
+  if (!tab) {
+    tab = await ext.tabs.create({ url: `${origin}/`, active: false })
+    await new Promise(r => setTimeout(r, 2500))
+  }
+  const results = await ext.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: async (p, d, tk) => {
+      const res = await fetch(`/api${p}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(tk ? { token: tk } : {}) },
+        body: JSON.stringify(d || {}),
+      })
+      return { status: res.status, json: await res.json().catch(() => ({})) }
+    },
+    args: [path, data || {}, token || ''],
+  })
+  const out = results?.[0]?.result
+  if (!out)
+    throw new Error('通过面板页面请求无响应')
+  if (out.json.code !== 0)
+    throw new Error(out.json.msg || `请求失败 HTTP ${out.status}`)
+  return out.json.data
+}
+
 
 async function login(server, username, password) {
   await ext.storage.local.set({ server: server.replace(/\/+$/, '') })
