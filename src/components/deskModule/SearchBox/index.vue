@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, defineEmits, onMounted, ref } from 'vue'
+import { computed, defineEmits, onMounted, onUnmounted, ref } from 'vue'
 import { NAvatar, NButton, NCheckbox, NInput, useMessage } from 'naive-ui'
 import { ItemIcon, SvgIcon } from '@/components/common'
 import { useModuleConfig } from '@/store/modules'
 import { useAuthStore } from '@/store'
 import { VisitMode } from '@/enums/auth'
 import { t } from '@/locales'
+import { matchesKeyword } from '@/utils/pinyinSearch'
 
 import SvgSrcBaidu from '@/assets/search_engine_svg/baidu.svg'
 import SvgSrcBing from '@/assets/search_engine_svg/bing.svg'
@@ -237,17 +238,17 @@ const siteResults = computed<SiteItem[]>(() => {
   const keyword = searchTerm.value.trim().toLowerCase()
   if (!keyword)
     return []
-  return props.siteItems.filter(({ item, groupTitle }) => {
-    const haystack = [
+  return props.siteItems.filter(({ item, groupTitle }) =>
+    matchesKeyword(keyword, [
       item.title,
       item.description,
       item.url,
       item.lanUrl,
       groupTitle,
+      ...(item.tags || []),
       ...(item.urls || []).flatMap(link => [link.name, link.url, link.lanUrl]),
-    ].filter(Boolean).join(' ').toLowerCase()
-    return keyword.split(/\s+/).every(word => haystack.includes(word))
-  }).slice(0, 12)
+    ]),
+  ).slice(0, 12)
 })
 
 function hostOf(url?: string) {
@@ -296,10 +297,37 @@ function handleClearSearchTerm() {
   emits('itemSearch', searchTerm.value)
 }
 
+const searchInputRef = ref<HTMLInputElement | null>(null)
+
+function handleGlobalKeydown(e: KeyboardEvent) {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey)
+    return
+  const target = e.target as HTMLElement | null
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable))
+    return
+  e.preventDefault()
+  searchInputRef.value?.focus()
+  searchInputRef.value?.select()
+}
+
+function handleExternalSearch(e: Event) {
+  const keyword = (e as CustomEvent<string>).detail || ''
+  searchTerm.value = keyword
+  handleItemSearch()
+  searchInputRef.value?.focus()
+}
+
 onMounted(() => {
   moduleConfig.getValueByNameFromCloud<State>('deskModuleSearchBox').then(({ code, data }) => {
     state.value = normalizeState(code === 0 ? data : null)
   })
+  window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('sun-panel:search', handleExternalSearch)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('sun-panel:search', handleExternalSearch)
 })
 </script>
 
@@ -310,7 +338,7 @@ onMounted(() => {
         <NAvatar :src="state.currentSearchEngine.iconSrc" style="background-color: transparent;" :size="20" />
       </div>
 
-      <input v-model="searchTerm" :placeholder="$t('deskModule.searchBox.inputPlaceholder')" @focus="onFocus" @blur="onBlur" @input="handleItemSearch">
+      <input ref="searchInputRef" v-model="searchTerm" :placeholder="$t('deskModule.searchBox.inputPlaceholder')" @focus="onFocus" @blur="onBlur" @input="handleItemSearch">
 
       <div v-if="searchTerm !== ''" class="search-box-btn-clear w-[25px] mr-[10px] flex justify-center cursor-pointer" @click="handleClearSearchTerm">
         <SvgIcon style="width: 20px;height: 20px;" icon="line-md:close-small" />
