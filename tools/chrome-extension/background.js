@@ -1,12 +1,12 @@
 importScripts('common.js')
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
+ext.runtime.onInstalled.addListener(() => {
+  ext.contextMenus.create({
     id: 'add-page',
     title: '添加到 Sun-Panel',
     contexts: ['page'],
   })
-  chrome.contextMenus.create({
+  ext.contextMenus.create({
     id: 'add-link',
     title: '把链接添加到 Sun-Panel',
     contexts: ['link'],
@@ -14,10 +14,10 @@ chrome.runtime.onInstalled.addListener(() => {
 })
 
 function notify(title, message) {
-  chrome.notifications.create({ type: 'basic', iconUrl: 'icons/icon48.png', title, message })
+  ext.notifications.create({ type: 'basic', iconUrl: 'icons/icon48.png', title, message })
 }
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+ext.contextMenus.onClicked.addListener(async (info, tab) => {
   const url = info.menuItemId === 'add-link' ? info.linkUrl : (info.pageUrl || tab?.url)
   const title = info.menuItemId === 'add-link' ? (info.selectionText || url) : (tab?.title || url)
   if (!url || !/^https?:/.test(url))
