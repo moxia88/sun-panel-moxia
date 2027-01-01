@@ -121,8 +121,15 @@ async function mergeAsAlternate() {
     const existing = code === 0 ? data.list.find(i => i.id === target.id) : null
     if (!existing)
       throw new Error('not found')
+    const norm = (s: string) => (s || '').trim().toLowerCase().replace(/\/$/, '')
+    if (norm(existing.url) === norm(model.value.url)) {
+      ms.warning('这个地址和已有卡片的主链接完全相同，无需合并（想保留两张就选「仍然添加」）')
+      submitLoading.value = false
+      dupShow.value = true
+      return
+    }
     existing.urls = existing.urls || []
-    if (!existing.urls.some(u => u.url === model.value.url) && existing.url !== model.value.url)
+    if (!existing.urls.some(u => norm(u.url) === norm(model.value.url)))
       existing.urls.push({ name: model.value.title || '备用链接', url: model.value.url, lanUrl: model.value.lanUrl || '' })
     const res = await edit<Panel.ItemInfo>(existing)
     if (res.code === 0) {
