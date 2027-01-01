@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { VueDraggable } from 'vue-draggable-plus'
 import { NBackTop, NButton, NButtonGroup, NDropdown, NModal, NSkeleton, NSpin, useDialog, useMessage } from 'naive-ui'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { AppIcon, AppStarter, EditItem, NotePanel } from './components'
 import { Clock, SearchBox, SystemMonitor } from '@/components/deskModule'
 import { SvgIcon } from '@/components/common'
@@ -15,6 +15,7 @@ import { VisitMode } from '@/enums/auth'
 import { router } from '@/router'
 import { t } from '@/locales'
 import { matchesKeyword } from '@/utils/pinyinSearch'
+import { avatarColor, avatarInitial } from '@/utils/avatar'
 
 interface ItemGroup extends Panel.ItemIconGroup {
   sortStatus?: boolean
@@ -46,6 +47,16 @@ const currentRightSelectItem = ref<Panel.ItemInfo | null>(null)
 const currentAddItenIconGroupId = ref<number | undefined>()
 
 const settingModalShow = ref(false)
+const settingInitialApp = ref<string | undefined>(undefined)
+const accountAvatarError = ref(false)
+watch(() => authStore.userInfo?.headImage, () => {
+  accountAvatarError.value = false
+})
+const accountDisplayName = computed(() => authStore.userInfo?.name || authStore.userInfo?.username || '')
+function openAccountSettings() {
+  settingInitialApp.value = 'UserInfo'
+  settingModalShow.value = true
+}
 const selectModeGroupId = ref<number | null>(null)
 const selectedItemIds = ref<number[]>([])
 
@@ -761,6 +772,37 @@ function handleAddItem(itemIconGroupId?: number) {
       </div>
     </div>
 
+    <!-- 左上角账户卡片：区分不同账户，点击打开账户设置 -->
+    <div
+      v-if="authStore.visitMode === VisitMode.VISIT_MODE_LOGIN && authStore.userInfo"
+      class="account-card-wrap"
+      :title="t('apps.userInfo.accountSettings')"
+      @click="openAccountSettings"
+    >
+      <img
+        v-if="authStore.userInfo.headImage && !accountAvatarError"
+        :src="authStore.userInfo.headImage"
+        class="w-[40px] h-[40px] rounded-full object-cover shrink-0"
+        @error="accountAvatarError = true"
+      >
+      <div
+        v-else
+        class="w-[40px] h-[40px] rounded-full shrink-0 flex items-center justify-center text-white text-lg font-bold select-none"
+        :style="{ backgroundColor: avatarColor(authStore.userInfo.username) }"
+      >
+        {{ avatarInitial(authStore.userInfo.name, authStore.userInfo.username) }}
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-[6px]">
+          <span class="text-white font-bold text-sm truncate max-w-[140px]">{{ accountDisplayName }}</span>
+          <span v-if="authStore.userInfo.role === 1" class="shrink-0 rounded-full bg-amber-500/90 px-1.5 text-[10px] leading-4 text-white">{{ t('apps.userInfo.admin') }}</span>
+        </div>
+        <div v-if="authStore.userInfo.name && authStore.userInfo.username" class="text-white/70 text-xs truncate max-w-[160px]">
+          {{ authStore.userInfo.username }}
+        </div>
+      </div>
+    </div>
+
     <!-- 右上角 Note -->
     <div v-if="authStore.visitMode === VisitMode.VISIT_MODE_LOGIN" class="note-button-wrap">
       <NButton color="#2a2a2a6b" :title="t('note.title')" @click="notePanelShow = true">
@@ -800,7 +842,7 @@ function handleAddItem(itemIconGroupId?: number) {
           </template>
         </NButton>
 
-        <NButton v-if="authStore.visitMode === VisitMode.VISIT_MODE_LOGIN" color="#2a2a2a6b" @click="settingModalShow = !settingModalShow">
+        <NButton v-if="authStore.visitMode === VisitMode.VISIT_MODE_LOGIN" color="#2a2a2a6b" @click="settingInitialApp = undefined; settingModalShow = !settingModalShow">
           <template #icon>
             <SvgIcon class="text-white font-xl" icon="majesticons-applications" />
           </template>
@@ -813,7 +855,7 @@ function handleAddItem(itemIconGroupId?: number) {
         </NButton>
       </NButtonGroup>
 
-      <AppStarter v-model:visible="settingModalShow" />
+      <AppStarter v-model:visible="settingModalShow" :initial-component="settingInitialApp" />
       <!-- <Setting v-model:visible="settingModalShow" /> -->
     </div>
 
@@ -910,6 +952,24 @@ html {
   text-shadow: 2px 2px 5px rgb(0, 0, 0);
 }
 
+.account-card-wrap {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 6px;
+  border-radius: 999px;
+  background: rgba(42, 42, 42, 0.42);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 0 10px 2px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+}
+.account-card-wrap:hover {
+  background: rgba(42, 42, 42, 0.62);
+}
 .note-button-wrap {
   position: fixed;
   top: 12px;
