@@ -205,3 +205,19 @@ come from the configured mirrors).
   (e.g. text-only after a JSON import) and batch-fetches each site's
   favicon (concurrent, per-host de-duplicated), preserving background /
   font colour / scale; failures are listed by title.
+- Link Check system app: concurrent probe of every primary/alternate
+  link (HEAD, GET fallback, 8s timeout), dead/slow list with status/ms.
+- Duplicate cleanup (inside Link Check): same-host (www-normalized)
+  duplicate cards merged into the first card's alternate links, tags and
+  click counts combined, extras deleted after confirmation.
+- Import auto-fill: after a successful JSON/HTML import, missing icons
+  are filled in the background with a toast on completion.
+- Pinyin search (pinyin-pro): full pinyin and initials match Chinese
+  titles/descriptions/tags in site search and homepage filtering;
+  pressing `/` focuses the search box (not while typing in an input).
+- Frequent group: click_count per card (recordClick on open), homepage
+  shows the top-10 clicked as a shortcut group; toggle in Style settings
+  (frequentGroupShow, default on). Original groups unchanged.
+- Tags: tags_json per card, comma-separated in the editor, shown on the
+  card, matched by search, click a tag to filter by it; included in
+  JSON export/import.
