@@ -2,6 +2,7 @@ package siteFavicon
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -282,18 +283,34 @@ func GetOneFaviconURLAndUpload(rawURL string) (string, bool) {
 // It deliberately does not HEAD first: many favicon endpoints reject HEAD or
 // omit Content-Length, which made the original implementation fail early.
 func DownloadImage(rawURL, savePath string, maxSize int64) (*os.File, error) {
-	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("User-Agent", browserUserAgent)
-	req.Header.Set("Accept", "image/avif,image/webp,image/png,image/svg+xml,image/*,*/*;q=0.8")
-
-	resp, err := httpClient().Do(req)
-	if err != nil {
-		return nil, err
+	var resp *http.Response
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt*2) * time.Second)
+		}
+		req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", browserUserAgent)
+		req.Header.Set("Accept", "image/avif,image/webp,image/png,image/svg+xml,image/*,*/*;q=0.8")
+		resp, err = httpClient().Do(req)
+		if err != nil {
+			if attempt == 2 {
+				return nil, err
+			}
+			continue
+		}
+		if resp.StatusCode == http.StatusTooManyRequests && attempt < 2 {
+			resp.Body.Close()
+			continue
+		}
+		break
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, fmt.Errorf("请求太频繁被限流（HTTP 429），稍等一分钟再试")
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP request failed, status code: %d", resp.StatusCode)
 	}
@@ -468,4 +485,35 @@ func FetchSiteTitle(rawURL string) (string, string, error) {
 		return "", "", fmt.Errorf("title not found")
 	}
 	return title, desc, nil
+}
+
+// SaveDataURI stores an embedded data:image/...;base64 preview (already
+// fetched by the server for icon search) without re-downloading it, which
+// avoids rate limits (HTTP 429) on the icon CDN.
+func SaveDataURI(dataURI, savePath string, maxSize int64) (*os.File, error) {
+	head, payload, ok := strings.Cut(dataURI, ",")
+	if !ok || !strings.HasPrefix(head, "data:image/") || !strings.Contains(head, ";base64") {
+		return nil, errors.New("unsupported data uri")
+	}
+	contentType := strings.TrimSuffix(strings.TrimPrefix(head, "data:"), ";base64")
+	body, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		return nil, err
+	}
+	if len(body) == 0 || int64(len(body)) > maxSize {
+		return nil, errors.New("empty or oversized image")
+	}
+	if sniffed := http.DetectContentType(body); strings.HasPrefix(sniffed, "text/html") {
+		return nil, errors.New("not an image: text/html")
+	}
+	ext := extensionForImage("", contentType)
+	fileName := cmn.Md5(fmt.Sprintf("%d%s", len(dataURI), time.Now().String())) + ext
+	if err := os.MkdirAll(savePath, 0o755); err != nil {
+		return nil, err
+	}
+	destination := filepath.Join(savePath, fileName)
+	if err := os.WriteFile(destination, body, 0o644); err != nil {
+		return nil, err
+	}
+	return os.Open(destination)
 }
