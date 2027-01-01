@@ -300,7 +300,9 @@
     "bringDomainPrefix": "带入域名前缀",
     "bringDomain": "带入域名",
     "bringTitle": "带入标题",
-    "getTitle": "获取标题"
+    "getTitle": "获取标题",
+    "moveToGroup": "移动到分组",
+    "moveSuccess": "已移动到「{group}」"
   },
   "login": {
     "loginButton": "登录",
