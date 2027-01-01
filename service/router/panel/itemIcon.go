@@ -30,6 +30,9 @@ func InitItemIcon(router *gin.RouterGroup) {
 		r.POST("/panel/itemIcon/saveSucaiIcon", itemIcon.SaveSucaiIcon)
 		r.POST("/panel/itemIcon/searchIcons8Icons", itemIcon.SearchIcons8Icons)
 		r.POST("/panel/itemIcon/searchIconifyIcons", itemIcon.SearchIconifyIcons)
+		r.POST("/panel/itemIcon/searchFlaticonIcons", itemIcon.SearchFlaticonIcons)
+		r.POST("/panel/itemIcon/flaticonKeyStatus", itemIcon.FlaticonKeyStatus)
+		r.POST("/panel/itemIcon/setFlaticonKey", itemIcon.SetFlaticonKey)
 	}
 
 	// 公开模式
