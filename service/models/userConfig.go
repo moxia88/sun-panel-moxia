@@ -10,7 +10,4 @@ type UserConfig struct {
 	// 搜索引擎
 	SearchEngineJson string                 `json:"-"`
 	SearchEngine     map[string]interface{} `gorm:"-" json:"searchEngine"`
-
-	// Flaticon API key (per user, never returned to the frontend in full)
-	FlaticonApiKey string `gorm:"type:varchar(255)" json:"-"`
 }
