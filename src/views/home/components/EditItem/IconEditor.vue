@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { NButton, NColorPicker, NInput, NRadio, NSlider, NUpload } from 'naive-ui'
 import type { UploadFileInfo } from 'naive-ui'
-import { computed, defineProps, ref } from 'vue'
+import { computed, defineProps, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
 import { downloadSiteFavicon, getIconColors, searchIcons8Icons } from '@/api/panel/itemIcon'
 import type { SucaiIcon } from '@/api/panel/itemIcon'
+import { deletes as deleteFiles, getList as getFileList } from '@/api/system/file'
 import { ItemIcon } from '@/components/common'
 import { commonIconUrl } from '@/utils/commonIcons'
 import { useAuthStore } from '@/store'
@@ -13,6 +14,8 @@ import { colorOpacityPercent, withOpacity } from '@/utils/iconBackground'
 
 const props = defineProps<{
   itemIcon: Panel.ItemIcon | null
+  itemTitle?: string
+  itemUrl?: string
 }>()
 const emit = defineEmits<{
   (e: 'update:itemIcon', visible: Panel.ItemIcon): void // 定义修改父组件（prop内）的值的事件
@@ -44,6 +47,7 @@ const itemIconInfo = computed({
       ...props.itemIcon,
       backgroundColor: props.itemIcon?.backgroundColor || initData.backgroundColor,
       fontColor: props.itemIcon?.fontColor || '',
+      iconScale: props.itemIcon?.iconScale || 0,
     }
     return v
   },
@@ -128,6 +132,64 @@ async function handleSelectSucaiIcon(icon: IconSearchResult) {
   finally {
     sucaiSavingId.value = ''
   }
+}
+
+function adjustIconScale(delta: number) {
+  const cur = itemIconInfo.value.iconScale || 0
+  itemIconInfo.value.iconScale = Math.max(-20, Math.min(20, cur + delta))
+  handleChange()
+}
+
+function bringKeyword(kind: 'prefix' | 'domain' | 'title') {
+  if (kind === 'title') {
+    sucaiKeyword.value = props.itemTitle || ''
+    return
+  }
+  try {
+    const host = new URL(props.itemUrl || '').hostname.replace(/^www\./, '')
+    sucaiKeyword.value = kind === 'domain' ? host : host.split('.')[0]
+  }
+  catch {
+    sucaiKeyword.value = ''
+  }
+}
+
+interface LocalIcon { id: number, src: string, fileName: string }
+const localIcons = ref<LocalIcon[]>([])
+async function loadLocalIcons() {
+  try {
+    const res: any = await getFileList()
+    const list = res?.data?.list || res?.data || []
+    localIcons.value = (Array.isArray(list) ? list : []).filter((f: any) => /\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i.test(f.src || f.path || ''))
+      .map((f: any) => ({ id: f.id, src: `/${(f.path || f.src).replace(/^\//, '')}`, fileName: f.fileName || '' }))
+  }
+  catch {
+    localIcons.value = []
+  }
+}
+onMounted(loadLocalIcons)
+
+function selectLocalIcon(icon: LocalIcon) {
+  itemIconInfo.value.itemType = 2
+  itemIconInfo.value.src = icon.src
+  handleChange()
+}
+
+async function deleteLocalIcon(icon: LocalIcon) {
+  try {
+    await deleteFiles([icon.id])
+    localIcons.value = localIcons.value.filter(i => i.id !== icon.id)
+  }
+  catch {
+    ms.error('delete failed')
+  }
+}
+
+function localIconLabel(icon: LocalIcon) {
+  if (icon.fileName && icon.fileName !== 'favicon')
+    return icon.fileName
+  const name = icon.src.split('/').pop() || ''
+  return name.replace(/\.[a-z0-9]+$/i, '').slice(0, 12)
 }
 
 function handleChange() {
@@ -399,9 +461,27 @@ const handleUploadFinish = ({
                   <NRadio :checked="iconSearchSource === 'iconify'" value="iconify" name="iconSearchSource" @change="iconSearchSource = 'iconify'">Iconify 图标集</NRadio>
                   <NRadio :checked="iconSearchSource === 'icons8'" value="icons8" name="iconSearchSource" @change="iconSearchSource = 'icons8'">igoutu.cn</NRadio>
                 </div>
-                <div class="flex gap-[6px]">
-                  <NInput v-model:value="sucaiKeyword" size="small" :placeholder="$t('iconItem.sucaiKeyword')" @keydown.enter.prevent="handleSearchSucai" />
+                <div class="flex flex-wrap gap-[6px]">
+                  <NInput v-model:value="sucaiKeyword" class="min-w-[140px] flex-1" size="small" :placeholder="$t('iconItem.sucaiKeyword')" @keydown.enter.prevent="handleSearchSucai" />
+                  <NButton size="small" @click="bringKeyword('prefix')">{{ $t('iconItem.bringDomainPrefix') }}</NButton>
+                  <NButton size="small" @click="bringKeyword('domain')">{{ $t('iconItem.bringDomain') }}</NButton>
+                  <NButton size="small" @click="bringKeyword('title')">{{ $t('iconItem.bringTitle') }}</NButton>
                   <NButton size="small" type="primary" :loading="sucaiLoading" @click="handleSearchSucai">{{ $t('common.search') }}</NButton>
+                </div>
+                <div v-if="localIcons.length" class="mt-[10px]">
+                  <div class="mb-[6px] flex items-center justify-between text-xs text-slate-500">
+                    <span>{{ $t('iconItem.localIcons') }}</span>
+                    <span>{{ Math.min(24, localIcons.length) }} / {{ localIcons.length }}</span>
+                  </div>
+                  <div class="flex max-h-[120px] flex-wrap gap-[6px] overflow-y-auto pr-[2px]">
+                    <span v-for="icon in localIcons.slice(0, 24)" :key="icon.id" class="flex items-center gap-[4px] rounded-full border border-slate-200 py-[2px] pl-[4px] pr-[6px]">
+                      <button type="button" class="flex items-center gap-[4px]" :title="icon.src" @click="selectLocalIcon(icon)">
+                        <img :src="icon.src" class="h-[18px] w-[18px] rounded object-contain" alt="">
+                        <span class="max-w-[90px] truncate text-xs text-slate-600">{{ localIconLabel(icon) }}</span>
+                      </button>
+                      <button type="button" class="text-xs text-slate-400 hover:text-red-500" title="delete" @click="deleteLocalIcon(icon)">🗑</button>
+                    </span>
+                  </div>
                 </div>
                 <div v-if="sucaiIcons.length" class="mt-[8px] grid max-h-[220px] grid-cols-8 gap-[4px] overflow-y-auto pr-[2px]">
                   <button
@@ -438,6 +518,18 @@ const handleUploadFinish = ({
         </div>
       </div>
 
+      <div class="flex items-center mt-[10px]">
+        <div class="w-auto text-slate-500 mr-[10px]">
+          {{ $t('iconItem.iconScale') }}
+        </div>
+        <NButton size="small" @click="adjustIconScale(-1)">−</NButton>
+        <div class="w-[52px] text-center text-slate-600">{{ itemIconInfo.iconScale || 0 }}px</div>
+        <NButton size="small" @click="adjustIconScale(1)">+</NButton>
+        <NButton v-if="itemIconInfo.iconScale" quaternary type="info" @click="itemIconInfo.iconScale = 0; handleChange()">
+          {{ $t('common.reset') }}
+        </NButton>
+        <span class="ml-[8px] text-xs text-slate-400">{{ $t('iconItem.iconScaleTip') }}</span>
+      </div>
       <div class="flex items-center mt-[10px]">
         <div class="w-auto text-slate-500 mr-[10px]">
           {{ $t('common.backgroundColor') }}
