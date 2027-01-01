@@ -32,6 +32,7 @@ const restoreDefault: Panel.Info = {
   lanUrl: '',
   urls: [],
   description: '',
+  tags: [],
   openMethod: 2,
 }
 
@@ -42,11 +43,17 @@ interface Emit {
 
 function cloneItem(item: Panel.Info | null): Panel.Info {
   if (!item)
-    return { ...restoreDefault, urls: [] }
-  return { ...item, urls: (item.urls || []).map(link => ({ ...link })) }
+    return { ...restoreDefault, urls: [], tags: [] }
+  return { ...item, urls: (item.urls || []).map(link => ({ ...link })), tags: [...(item.tags || [])] }
 }
 
 const model = ref<Panel.Info>(cloneItem(props.itemInfo))
+const tagsText = computed({
+  get: () => (model.value.tags || []).join(', '),
+  set: (v: string) => {
+    model.value.tags = v.split(/[,，]/).map(tag => tag.trim()).filter(Boolean)
+  },
+})
 const formRef = ref<FormInst | null>(null)
 
 const rules: FormRules = {
@@ -350,6 +357,9 @@ function getGroupListOptions() {
               + {{ $t('iconItem.addUrl') }}
             </NButton>
           </div>
+        </NFormItem>
+        <NFormItem label="标签">
+          <NInput v-model:value="tagsText" type="text" placeholder="逗号分隔，如：视频, 常用, 镜像" />
         </NFormItem>
         <NFormItem path="description" :label="$t('common.description')">
           <NInput v-model:value="model.description" type="text" show-count :maxlength="100" />
