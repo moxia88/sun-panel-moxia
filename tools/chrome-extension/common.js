@@ -5,10 +5,19 @@ async function getConfig() {
   return { server: server.replace(/\/+$/, ''), token, lastGroupId }
 }
 
+async function ensureHostPermission(server) {
+  try {
+    if (ext.permissions?.request)
+      await ext.permissions.request({ origins: [`${new URL(server).origin}/*`] })
+  }
+  catch { /* already granted or unsupported */ }
+}
+
 async function api(path, data, token) {
   const { server } = await getConfig()
   if (!server)
     throw new Error('请先填写 Sun-Panel 地址')
+  await ensureHostPermission(server)
   const res = await fetch(`${server}/api${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(token ? { token } : {}) },
