@@ -125,3 +125,14 @@ $('detectBtn').onclick = async () => {
   }
   catch (e) { msg(`检测失败：${e.message}`) }
 }
+
+$('grantBtn').onclick = async () => {
+  const server = $('server').value.trim()
+  if (!server) return msg('先填 Sun-Panel 地址')
+  try {
+    const granted = await ext.permissions.request({ origins: [`${new URL(server).origin}/*`] })
+    msg(granted ? '✅ 已授权，正在重新连接…' : '未授权，请在弹窗里点允许', granted)
+    if (granted) { $('loginBox').hidden = true; await init() }
+  }
+  catch (e) { msg(`授权失败：${e.message}`) }
+}
