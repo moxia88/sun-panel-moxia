@@ -52,3 +52,11 @@ async function addBookmark(token, { title, url, description, groupId }) {
     icon,
   }, token)
 }
+
+async function checkDuplicate(token, url) {
+  try {
+    const data = await api('/panel/itemIcon/checkDuplicate', { url }, token)
+    return data?.list || []
+  }
+  catch { return [] }
+}
