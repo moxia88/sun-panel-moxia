@@ -61,3 +61,14 @@ async function checkDuplicate(token, url) {
   }
   catch { return [] }
 }
+
+async function mergeAsAlternate(token, dup, { title, url }) {
+  const data = await api('/panel/itemIcon/getListByGroupId', { itemIconGroupId: dup.itemIconGroupId }, token)
+  const existing = (data?.list || []).find(i => i.id === dup.id)
+  if (!existing)
+    throw new Error('已有卡片不存在')
+  existing.urls = existing.urls || []
+  if (existing.url !== url && !existing.urls.some(u => u.url === url))
+    existing.urls.push({ name: title || '备用链接', url, lanUrl: '' })
+  return api('/panel/itemIcon/edit', existing, token)
+}
