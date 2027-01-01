@@ -14,7 +14,10 @@ interface Prop {
   iconTextColor?: string
   iconTextInfoHideDescription: boolean
   iconTextIconHideTitle: boolean
-  style: PanelPanelConfigStyleEnum
+  // Named iconStyle, not style: a prop called "style" collides with
+  // Vue's native style binding, so dynamic :style="cond ? 0 : 1" never
+  // reaches the prop and neither branch renders (frequent group bug).
+  iconStyle: PanelPanelConfigStyleEnum
 }
 
 const props = withDefaults(defineProps<Prop>(), {
@@ -58,7 +61,7 @@ const textColor = computed(() => {
   <div class="app-icon w-full">
     <!-- 详情图标 -->
     <div
-      v-if="style === PanelPanelConfigStyleEnum.info"
+      v-if="iconStyle === PanelPanelConfigStyleEnum.info"
       class="app-icon-info w-full rounded-2xl  transition-all duration-200 hover:shadow-[0_0_20px_10px_rgba(0,0,0,0.2)] flex"
       :style="{ background: resolvedBackground }"
     >
@@ -93,7 +96,7 @@ const textColor = computed(() => {
     </div>
 
     <!-- 极简(小)图标（APP） -->
-    <div v-if="style === PanelPanelConfigStyleEnum.icon" class="app-icon-small">
+    <div v-if="iconStyle === PanelPanelConfigStyleEnum.icon" class="app-icon-small">
       <div
         class="app-icon-small-icon relative sunpanel w-[70px] h-[70px] mx-auto transition-all duration-200 hover:shadow-[0_0_20px_10px_rgba(0,0,0,0.2)]"
         :title="linkTitle"
