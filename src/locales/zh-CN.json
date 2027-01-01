@@ -124,7 +124,17 @@
         "auto": "跟随系统 ",
         "dark": "深色 ",
         "light": "浅色 "
-      }
+      },
+      "avatar": "头像",
+      "avatarUpload": "上传头像",
+      "avatarUrl": "头像图片 URL",
+      "avatarUrlPlaceholder": "粘贴图片地址后点保存",
+      "avatarSave": "保存头像",
+      "avatarClear": "清除头像",
+      "avatarSaved": "头像已保存",
+      "avatarHint": "没有头像时用首字母+专属颜色区分账户",
+      "admin": "管理员",
+      "accountSettings": "账户设置"
     },
     "imageCleanup": {
       "appName": "图片清理",
