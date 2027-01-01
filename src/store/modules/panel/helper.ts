@@ -23,6 +23,7 @@ export function defaultStatePanelConfig(): Panel.panelConfig {
     iconBackgroundOpacity: 42,
     iconBackgroundColor: '#2a2a2a',
     iconShape: 'original',
+    frequentGroupShow: true,
     iconRadius: 22,
     iconTextInfoHideDescription: false,
     iconTextIconHideTitle: false,
