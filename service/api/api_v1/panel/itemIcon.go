@@ -61,6 +61,24 @@ func normalizeItemIcon(item *models.ItemIcon) {
 		}
 		urls = append(urls, link)
 	}
+	// Tags: trim, drop blanks, de-duplicate (case-insensitive).
+	tagSeen := map[string]bool{}
+	tags := make([]string, 0, len(item.Tags))
+	for _, tag := range item.Tags {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || tagSeen[strings.ToLower(tag)] {
+			continue
+		}
+		tagSeen[strings.ToLower(tag)] = true
+		tags = append(tags, tag)
+	}
+	item.Tags = tags
+	if len(tags) == 0 {
+		item.TagsJson = ""
+	} else if encoded, err := json.Marshal(tags); err == nil {
+		item.TagsJson = string(encoded)
+	}
+
 	item.Urls = urls
 	if len(urls) == 0 {
 		item.UrlsJson = ""
@@ -74,6 +92,10 @@ func decodeItemIcon(item *models.ItemIcon) {
 	item.Urls = nil
 	if strings.TrimSpace(item.UrlsJson) != "" {
 		_ = json.Unmarshal([]byte(item.UrlsJson), &item.Urls)
+	}
+	item.Tags = nil
+	if strings.TrimSpace(item.TagsJson) != "" {
+		_ = json.Unmarshal([]byte(item.TagsJson), &item.Tags)
 	}
 }
 
@@ -94,7 +116,7 @@ func (a *ItemIcon) Edit(c *gin.Context) {
 	normalizeItemIcon(&req)
 
 	if req.ID != 0 {
-		updateField := []string{"IconJson", "Title", "Url", "LanUrl", "UrlsJson", "Description", "OpenMethod", "ItemIconGroupId"}
+		updateField := []string{"IconJson", "Title", "Url", "LanUrl", "UrlsJson", "TagsJson", "Description", "OpenMethod", "ItemIconGroupId"}
 		if req.Sort != 0 {
 			updateField = append(updateField, "Sort")
 		}
