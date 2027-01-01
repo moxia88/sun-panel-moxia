@@ -130,7 +130,8 @@ $('grantBtn').onclick = async () => {
   const server = $('server').value.trim()
   if (!server) return msg('先填 Sun-Panel 地址')
   try {
-    const granted = await ext.permissions.request({ origins: [`${new URL(server).origin}/*`] })
+    const su = new URL(server)
+    const granted = await ext.permissions.request({ origins: [`${su.protocol}//${su.hostname}/*`] })
     msg(granted ? '✅ 已授权，正在重新连接…' : '未授权，请在弹窗里点允许', granted)
     if (granted) { $('loginBox').hidden = true; await init() }
   }
