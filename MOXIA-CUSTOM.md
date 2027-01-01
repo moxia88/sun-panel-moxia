@@ -72,8 +72,9 @@ This is a modified build of the last open-source Sun-Panel release, v1.3.0
      `/favicon.ico` first; DuckDuckGo/Google only when the site itself has
      no usable icon) and lets you choose. Broken icons and third-party
      placeholder images are filtered out.
-   - Online icon search in the editor: 菜鸟图标 (icon.sucai999.com),
-     Iconify and Icons8, plus 24 bundled common icons that work offline.
+   - Online icon search in the editor: Iconify icon sets
+     (icon-sets.iconify.design) and igoutu.cn (Icons8), plus 24 bundled
+     common icons that work offline.
      Selected icons are saved locally. Check each icon's own licence;
      Icons8 free use requires attribution.
 
