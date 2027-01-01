@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { AppIcon, AppStarter, EditItem, NotePanel } from './components'
 import { Clock, SearchBox, SystemMonitor } from '@/components/deskModule'
 import { SvgIcon } from '@/components/common'
-import { deletes, getListByGroupId, recordClick, saveSort } from '@/api/panel/itemIcon'
+import { deletes, edit, getListByGroupId, recordClick, saveSort } from '@/api/panel/itemIcon'
 import { getList as getGroupList, saveSort as saveGroupSort } from '@/api/panel/itemIconGroup'
 
 import { setTitle, updateLocalUserInfo } from '@/utils/cmn'
@@ -235,6 +235,21 @@ function handleRightMenuSelect(key: string | number) {
     }
     return
   }
+  if (typeof key === 'string' && key.startsWith('moveTo:') && currentRightSelectItem.value) {
+    const groupId = Number(key.split(':')[1])
+    const target = items.value.find(group => group.id === groupId)
+    const item = { ...currentRightSelectItem.value, itemIconGroupId: groupId }
+    edit(item).then(({ code, msg }) => {
+      if (code === 0) {
+        ms.success(t('iconItem.moveSuccess', { group: target?.title || '' }))
+        getList()
+      }
+      else {
+        ms.error(msg || t('common.failed'))
+      }
+    })
+    return
+  }
   switch (key) {
     case 'openPrimary':
       if (currentRightSelectItem.value)
@@ -431,6 +446,16 @@ function getDropdownMenuOptions() {
   })
 
   if (authStore.visitMode === VisitMode.VISIT_MODE_LOGIN) {
+    const moveChildren = items.value
+      .filter(group => group.id && group.id !== currentRightSelectItem.value?.itemIconGroupId)
+      .map(group => ({ label: group.title || '', key: `moveTo:${group.id}` }))
+    if (moveChildren.length) {
+      dropdownMenuOptions.push({
+        label: t('iconItem.moveToGroup'),
+        key: 'moveToGroup',
+        children: moveChildren,
+      } as any)
+    }
     dropdownMenuOptions.push({
       label: t('common.edit'),
       key: 'edit',
@@ -576,7 +601,7 @@ function handleAddItem(itemIconGroupId?: number) {
               <span class="text-shadow select-none">常用</span>
             </div>
             <div :class="panelState.panelConfig.iconStyle === PanelPanelConfigStyleEnum.info ? 'icon-info-box' : 'icon-small-box'">
-              <div v-for="item in frequentItems" :key="`freq-${item.id}`" class="relative">
+              <div v-for="item in frequentItems" :key="`freq-${item.id}`" class="relative" @contextmenu="(e) => handleContextMenu(e, items.findIndex(g => g.id === item.itemIconGroupId), item)">
                 <AppIcon
                   class="cursor-pointer"
                   :item-info="item"
