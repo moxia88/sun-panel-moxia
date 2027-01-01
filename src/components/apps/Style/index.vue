@@ -15,6 +15,18 @@ if (panelState.panelConfig.iconBackgroundOpacity === undefined)
   panelState.panelConfig.iconBackgroundOpacity = 42
 if (!panelState.panelConfig.iconBackgroundColor)
   panelState.panelConfig.iconBackgroundColor = '#2a2a2a'
+if (!panelState.panelConfig.iconShape)
+  panelState.panelConfig.iconShape = 'original'
+if (panelState.panelConfig.iconRadius === undefined)
+  panelState.panelConfig.iconRadius = 22
+const iconShapeOptions = [
+  { label: '原始（不统一）', value: 'original' },
+  { label: '圆角方形', value: 'rounded' },
+  { label: '方形（直角）', value: 'square' },
+  { label: '圆形', value: 'circle' },
+  { label: '超椭圆', value: 'squircle' },
+  { label: '自定义圆角', value: 'custom' },
+]
 
 const isSaveing = ref(false)
 
@@ -167,6 +179,24 @@ function resetPanelConfig() {
         <div class="flex items-center mt-[5px]">
           <NSwitch v-model:value="panelState.panelConfig.iconTextIconHideTitle" />
         </div>
+      </div>
+
+      <div class="mt-[5px]">
+        <div>图标形状</div>
+        <div class="flex items-center mt-[5px]">
+          <NSelect v-model:value="panelState.panelConfig.iconShape" :options="iconShapeOptions" />
+        </div>
+      </div>
+
+      <div v-if="panelState.panelConfig.iconShape === 'custom'" class="mt-[5px]">
+        <div>
+          圆角大小
+          <span class="text-slate-500">{{ panelState.panelConfig.iconRadius }}%</span>
+        </div>
+        <div class="flex items-center mt-[5px]">
+          <NSlider v-model:value="panelState.panelConfig.iconRadius" :min="0" :max="50" :step="1" />
+        </div>
+        <div class="text-xs text-slate-500 mt-[2px]">0% 为直角方形，50% 为圆形</div>
       </div>
 
       <div class="mt-[5px]">
