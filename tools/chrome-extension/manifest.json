@@ -1,1 +1,31 @@
-{"action":{"default_icon":"icons/icon32.png","default_popup":"popup.html","default_title":"添加到 Sun-Panel"},"background":{"service_worker":"background.js"},"description":"一键把当前网页添加到自己的 Sun-Panel 导航站（自托管 Docker 版）","host_permissions":["http://*/*","https://*/*"],"icons":{"128":"icons/icon128.png","16":"icons/icon16.png","32":"icons/icon32.png","48":"icons/icon48.png"},"manifest_version":3,"name":"Sun-Panel 书签同步","permissions":["storage","activeTab","contextMenus","notifications"],"version":"1.0.0"}
+{
+  "action": {
+    "default_icon": "icons/icon32.png",
+    "default_popup": "popup.html",
+    "default_title": "添加到 Sun-Panel"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "description": "一键把当前网页添加到自己的 Sun-Panel 导航站（自托管 Docker 版）",
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "icons": {
+    "128": "icons/icon128.png",
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png"
+  },
+  "manifest_version": 3,
+  "name": "Sun-Panel 书签同步",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus",
+    "notifications",
+    "scripting"
+  ],
+  "version": "1.0.0"
+}
