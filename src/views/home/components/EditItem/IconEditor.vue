@@ -162,7 +162,7 @@ async function loadLocalIcons() {
     const res: any = await getFileList()
     const list = res?.data?.list || res?.data || []
     localIcons.value = (Array.isArray(list) ? list : []).filter((f: any) => /\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i.test(f.src || f.path || ''))
-      .map((f: any) => ({ id: f.id, src: `/${(f.path || f.src).replace(/^\//, '')}`, fileName: f.fileName || '' }))
+      .map((f: any) => ({ id: f.id, src: f.src?.startsWith('/') ? f.src : `/${(f.path || f.src).replace(/^\.?\//, '')}`, fileName: f.fileName || '' }))
   }
   catch {
     localIcons.value = []
