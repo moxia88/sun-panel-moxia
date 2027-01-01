@@ -1,6 +1,7 @@
 package router
 
 import (
+	"strings"
 	"sun-panel/global"
 	// "sun-panel/router/admin"
 	"sun-panel/router/openness"
@@ -33,7 +34,10 @@ func InitRouters(addr string) error {
 
 	// 上传的文件
 	sourcePath := global.Config.GetValueString("base", "source_path")
-	router.Static(sourcePath[1:], sourcePath)
+	// Normalize "./uploads" / "uploads" / "/uploads" to the URL prefix
+	// "/uploads"; cutting the first character broke the bare form.
+	staticPrefix := "/" + strings.Trim(strings.ReplaceAll(sourcePath, "\\", "/"), "./")
+	router.Static(staticPrefix, sourcePath)
 
 	global.Logger.Info("Sun-Panel is Started.  Listening and serving HTTP on ", addr)
 	return router.Run(addr)
