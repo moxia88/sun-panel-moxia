@@ -32,12 +32,19 @@ watch(() => props.itemIcon?.src, (src) => {
 // full 70px tile is what makes them look blurry. Cap the upscale instead and
 // centre the icon on its background, while large icons still fill the tile.
 const imageStyle = computed(() => {
-  if (isSvg.value)
-    return { width: '35px', height: '35px' }
+  const scale = props.itemIcon?.iconScale || 0
+  if (isSvg.value) {
+    const d = Math.max(10, 35 + scale)
+    return { width: `${d}px`, height: `${d}px` }
+  }
   const natural = naturalSize.value
-  if (!natural)
-    return { width: '100%', height: '100%' }
-  const display = Math.min(props.size, Math.max(28, Math.round(natural * (natural <= 16 ? 2.5 : 1.5))))
+  if (!natural) {
+    if (!scale)
+      return { width: '100%', height: '100%' }
+    const d = Math.max(10, props.size + scale)
+    return { width: `${d}px`, height: `${d}px` }
+  }
+  const display = Math.max(10, Math.min(props.size, Math.max(28, Math.round(natural * (natural <= 16 ? 2.5 : 1.5)))) + scale)
   return { width: `${display}px`, height: `${display}px` }
 })
 
@@ -102,7 +109,7 @@ function handleImageError() {
           :size="props.size"
           :style="{ backgroundColor: (forceBackground ?? itemIcon.backgroundColor) || defaultBackground }"
         >
-          <img v-if="commonIconUrl(itemIcon.text)" :src="commonIconUrl(itemIcon.text)" class="h-[35px] w-[35px]" style="filter: invert(1)" :alt="itemIcon.text">
+          <img v-if="commonIconUrl(itemIcon.text)" :src="commonIconUrl(itemIcon.text)" :style="{ width: `${Math.max(10, 35 + (itemIcon.iconScale || 0))}px`, height: `${Math.max(10, 35 + (itemIcon.iconScale || 0))}px` }" style="filter: invert(1)" :alt="itemIcon.text">
           <SvgIconOnline v-else style="font-size: 35px;" :icon="itemIcon.text" />
         </NAvatar>
       </template>
