@@ -3,6 +3,7 @@ package panel
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -383,6 +384,74 @@ func (a *ItemIcon) GetIconColors(c *gin.Context) {
 	apiReturn.SuccessData(c, gin.H{"dominant": dominant, "palette": palette})
 }
 
+
+
+// CheckDuplicate lists the user's existing cards whose primary/alternate
+// link shares the given URL's hostname (www. stripped), so the UI can warn
+// before adding the same site twice.
+func (a *ItemIcon) CheckDuplicate(c *gin.Context) {
+	userInfo, _ := base.GetCurrentUserInfo(c)
+	var req struct {
+		Url       string `json:"url"`
+		ExcludeId uint   `json:"excludeId"`
+	}
+	if err := c.ShouldBindBodyWith(&req, binding.JSON); err != nil {
+		apiReturn.ErrorParamFomat(c, err.Error())
+		return
+	}
+	hostOf := func(raw string) string {
+		raw = strings.TrimSpace(raw)
+		if !strings.Contains(raw, "://") {
+			raw = "https://" + raw
+		}
+		u, err := url.Parse(raw)
+		if err != nil {
+			return ""
+		}
+		return strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")
+	}
+	target := hostOf(req.Url)
+	if target == "" {
+		apiReturn.SuccessData(c, gin.H{"list": []any{}})
+		return
+	}
+	var items []models.ItemIcon
+	global.Db.Where("user_id=?", userInfo.ID).Find(&items)
+	type dup struct {
+		Id              uint   `json:"id"`
+		Title           string `json:"title"`
+		Url             string `json:"url"`
+		ItemIconGroupId int    `json:"itemIconGroupId"`
+		Exact           bool   `json:"exact"`
+	}
+	list := []dup{}
+	normalize := func(raw string) string {
+		return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), "/")
+	}
+	for _, it := range items {
+		if req.ExcludeId != 0 && it.ID == req.ExcludeId {
+			continue
+		}
+		matched := hostOf(it.Url) == target || hostOf(it.LanUrl) == target
+		exact := normalize(it.Url) == normalize(req.Url)
+		if !matched {
+			var urls []datatype.ItemIconUrl
+			json.Unmarshal([]byte(it.UrlsJson), &urls)
+			for _, u := range urls {
+				if hostOf(u.Url) == target || hostOf(u.LanUrl) == target {
+					matched = true
+				}
+				if normalize(u.Url) == normalize(req.Url) {
+					exact = true
+				}
+			}
+		}
+		if matched {
+			list = append(list, dup{Id: it.ID, Title: it.Title, Url: it.Url, ItemIconGroupId: it.ItemIconGroupId, Exact: exact})
+		}
+	}
+	apiReturn.SuccessData(c, gin.H{"list": list})
+}
 
 // GetSiteTitle fetches a page title (and description) for auto-filling.
 func (a *ItemIcon) GetSiteTitle(c *gin.Context) {
