@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { NAlert, NButton, NSpin, NTag, useMessage } from 'naive-ui'
+import { NAlert, NButton, NSpin, NTag, useDialog, useMessage } from 'naive-ui'
 import { onMounted, ref } from 'vue'
 import { fillMissingIcons } from '@/api/panel/itemIcon'
 import type { FillMissingIconsResult } from '@/api/panel/itemIcon'
 import { t } from '@/locales'
 
 const ms = useMessage()
+const dialog = useDialog()
 const loading = ref(false)
 const filling = ref(false)
 const result = ref<FillMissingIconsResult | null>(null)
@@ -26,12 +27,12 @@ async function scan() {
   loading.value = false
 }
 
-async function fillAll() {
-  if (!result.value || result.value.missing === 0)
+async function fillAll(force = false) {
+  if (!force && (!result.value || result.value.missing === 0))
     return
   filling.value = true
   try {
-    const { code, data } = await fillMissingIcons<FillMissingIconsResult>(false)
+    const { code, data } = await fillMissingIcons<FillMissingIconsResult>(false, force)
     if (code === 0 && data) {
       lastRun.value = data
       ms.success(t('apps.iconFill.done', { filled: data.filled, failed: data.failed }))
@@ -45,6 +46,16 @@ async function fillAll() {
     ms.error(t('common.failed'))
   }
   filling.value = false
+}
+
+function confirmForce() {
+  dialog.warning({
+    title: t('apps.iconFill.forceTitle'),
+    content: t('apps.iconFill.forceContent'),
+    positiveText: t('common.confirm'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => fillAll(true),
+  })
 }
 
 onMounted(scan)
@@ -68,8 +79,11 @@ onMounted(scan)
       </div>
     </NSpin>
     <div class="flex gap-2 mt-3">
-      <NButton type="primary" :loading="filling" :disabled="!result || result.missing === 0" @click="fillAll">
+      <NButton type="primary" :loading="filling" :disabled="!result || result.missing === 0" @click="fillAll(false)">
         {{ filling ? $t('apps.iconFill.filling') : $t('apps.iconFill.fillAll') }}
+      </NButton>
+      <NButton type="warning" :disabled="filling" @click="confirmForce">
+        {{ $t('apps.iconFill.forceAll') }}
       </NButton>
       <NButton :disabled="filling" @click="scan">
         {{ $t('apps.iconFill.rescan') }}
