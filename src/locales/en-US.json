@@ -115,7 +115,14 @@
       "nothingText": "You haven't uploaded any images yet.",
       "path": "File path",
       "setWallpaper": "Set as wallpaper",
-      "uploadTime": "Upload time"
+      "uploadTime": "Upload time",
+      "multiSelect": "Select",
+      "selectedCount": "{count} selected",
+      "selectAll": "Select all",
+      "invertSelect": "Invert",
+      "batchDelete": "Delete selected",
+      "doneSelect": "Done",
+      "batchDeleteConfirm": "Delete the {count} selected files? This cannot be undone; images in use by cards/wallpaper will break."
     },
     "userInfo": {
       "appName": "My Information",
