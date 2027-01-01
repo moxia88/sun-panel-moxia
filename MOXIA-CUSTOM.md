@@ -33,7 +33,7 @@ This is a modified build of the last open-source Sun-Panel release, v1.3.0
 
 3. **Website icons with third-party fallback**
    - “Get icon” tries the site's declared icons first, then `/favicon.ico`,
-     then DuckDuckGo and Google favicon services. A downloadable icon is
+     then DuckDuckGo, Google, Yandex and icon.horse favicon services (Bing has no public favicon API). Yandex 1x1 and icon.horse X-Icon-Fallback placeholders for unknown domains are filtered out. A downloadable icon is
      cached in `uploads/` on this server.
    - HTML import prefers the icon embedded in the bookmark file. If there is
      none, public sites use DuckDuckGo's favicon URL directly (so importing
@@ -69,7 +69,7 @@ This is a modified build of the last open-source Sun-Panel release, v1.3.0
 
 6. **More icon sources**
    - “Get icon” lists every verified candidate (site-declared icons and
-     `/favicon.ico` first; DuckDuckGo/Google only when the site itself has
+     `/favicon.ico` first; DuckDuckGo/Google/Yandex/icon.horse only when the site itself has
      no usable icon) and lets you choose. Broken icons and third-party
      placeholder images are filtered out.
    - Online icon search in the editor: Iconify icon sets
@@ -176,7 +176,7 @@ come from the configured mirrors).
 - Homepage group drag-sort: long-press a group title and drag to reorder;
   saved immediately. Disabled in public mode and while searching.
 - Favicon candidate picker: "Get icon" lists verified site icons first and
-  only calls DuckDuckGo/Google when the site itself provides none; broken
+  only calls DuckDuckGo/Google/Yandex/icon.horse when the site itself provides none; broken
   or placeholder candidates are filtered out.
 - Online icon search in the icon editor with two sources: Iconify icon
   sets (icon-sets.iconify.design, via api.iconify.design) and igoutu.cn
