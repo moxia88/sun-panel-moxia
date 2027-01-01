@@ -201,3 +201,7 @@ come from the configured mirrors).
 - Chrome/Firefox bookmark extensions under tools/ (duplicate-domain
   merge prompt, panel detection/auto-login; Firefox build signed via
   AMO unlisted distribution).
+- Icon Fill system app: one click scans cards without an image icon
+  (e.g. text-only after a JSON import) and batch-fetches each site's
+  favicon (concurrent, per-host de-duplicated), preserving background /
+  font colour / scale; failures are listed by title.
