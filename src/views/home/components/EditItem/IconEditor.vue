@@ -3,7 +3,7 @@ import { NButton, NColorPicker, NInput, NRadio, NSlider, NUpload } from 'naive-u
 import type { UploadFileInfo } from 'naive-ui'
 import { computed, defineProps, onMounted, ref } from 'vue'
 import { useMessage } from 'naive-ui'
-import { downloadSiteFavicon, getIconColors, searchIcons8Icons } from '@/api/panel/itemIcon'
+import { downloadSiteFavicon, getIconColors, searchIconifyIcons, searchIcons8Icons } from '@/api/panel/itemIcon'
 import type { SucaiIcon } from '@/api/panel/itemIcon'
 import { deletes as deleteFiles, getList as getFileList } from '@/api/system/file'
 import { ItemIcon } from '@/components/common'
@@ -76,7 +76,7 @@ function handleSelectCommonIcon(icon: string) {
 
 const iconSearchSource = ref<'iconify' | 'icons8'>('iconify')
 const sucaiKeyword = ref('')
-interface IconSearchResult { id: string, title: string, preview: string, source: 'iconify' | 'icons8' }
+interface IconSearchResult { id: string, title: string, preview: string, detailUrl?: string, source: 'iconify' | 'icons8' }
 const sucaiIcons = ref<IconSearchResult[]>([])
 const sucaiLoading = ref(false)
 const sucaiSavingId = ref('')
@@ -88,12 +88,13 @@ async function handleSearchSucai() {
   sucaiLoading.value = true
   try {
     if (iconSearchSource.value === 'iconify') {
-      const resp = await fetch(`https://api.iconify.design/search?query=${encodeURIComponent(keyword)}&limit=64`)
-      const data = await resp.json()
-      sucaiIcons.value = (data.icons || []).map((name: string) => {
-        const [prefix, iconName] = name.split(':')
-        return { id: name, title: name, preview: `https://api.iconify.design/${prefix}/${iconName}.svg?color=%23ffffff`, source: 'iconify' as const }
-      })
+      // Server-side proxy: previews come back as embedded data URIs so the
+      // grid renders even when the browser cannot reach api.iconify.design.
+      const { code, data, msg } = await searchIconifyIcons<{ list: SucaiIcon[] }>(keyword)
+      if (code === 0)
+        sucaiIcons.value = (data.list || []).map(icon => ({ ...icon, source: 'iconify' as const }))
+      else
+        ms.error(msg || 'search failed')
     }
     else {
       const { code, data, msg } = await searchIcons8Icons<{ list: SucaiIcon[] }>(keyword)
@@ -116,7 +117,7 @@ async function handleSelectSucaiIcon(icon: IconSearchResult) {
     return
   sucaiSavingId.value = icon.id
   try {
-    const { code, data, msg } = await downloadSiteFavicon<{ iconUrl: string }>(icon.preview)
+    const { code, data, msg } = await downloadSiteFavicon<{ iconUrl: string }>(icon.detailUrl || icon.preview)
     if (code === 0 && data.iconUrl) {
       itemIconInfo.value.itemType = 2
       itemIconInfo.value.src = data.iconUrl
