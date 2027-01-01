@@ -52,7 +52,7 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 
 - 浏览器书签 HTML 导入（文件夹变分组；同名/同域名自动合并为一张卡片，多地址成为备用链接）
 - 一张卡片多个链接（镜像站场景），右键或卡片左上角按钮切换
-- 获取网站图标：优先网站自身，取不到再用 DuckDuckGo/Google；多个候选图标可挑选，坏图标自动过滤
+- 获取网站图标：优先网站自身，取不到再用 DuckDuckGo/Google/Yandex/icon.horse 兜底（Bing 无公开 favicon 接口）；多个候选图标可挑选，坏图标自动过滤
 - 在线图标搜索：Iconify 图标集（服务端代理预览）/ igoutu.cn+ 24 个内置常用图标
 - 重复域名提醒：添加时若相同域名已有卡片，弹窗列出并可选合并为备用链接/仍然添加/取消（扩展同样提醒）
 - Chrome / Firefox 书签扩展（`tools/chrome-extension`、`tools/firefox-extension`）：一键/右键把当前页同步添加到 Sun-Panel，重复域名提醒合并、检测面板页自动登录。成品下载见 [Releases](https://github.com/moxia88/sun-panel-moxia/releases)：Firefox 签名版 `.xpi`（about:addons 从文件安装），Chrome 版 zip 解压后开发者模式加载
