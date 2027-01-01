@@ -300,7 +300,9 @@
     "bringDomainPrefix": "Domain prefix",
     "bringDomain": "Domain",
     "bringTitle": "Title",
-    "getTitle": "Get title"
+    "getTitle": "Get title",
+    "moveToGroup": "Move to group",
+    "moveSuccess": "Moved to \"{group}\""
   },
   "login": {
     "loginButton": "Login",
