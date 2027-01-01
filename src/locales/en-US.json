@@ -278,7 +278,13 @@
     "sucaiKeyword": "Keyword, e.g. home / settings",
     "sucaiTip": "Icons from Iconify sets (icon-sets.iconify.design); license per set",
     "onlineIconSearch": "Online icon search",
-    "icons8Tip": "Icons from Icons8 (igoutu.cn); free use requires attribution"
+    "icons8Tip": "Icons from Icons8 (igoutu.cn); free use requires attribution",
+    "iconScale": "Pixel adjust",
+    "iconScaleTip": "Default 0px, ±20px centred scaling, fixed frame",
+    "localIcons": "Saved local icons",
+    "bringDomainPrefix": "Domain prefix",
+    "bringDomain": "Domain",
+    "bringTitle": "Title"
   },
   "login": {
     "loginButton": "Login",
