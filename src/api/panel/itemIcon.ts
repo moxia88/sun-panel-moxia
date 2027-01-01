@@ -126,9 +126,9 @@ export interface FillMissingIconsResult {
   failedTitles: string[]
 }
 
-export function fillMissingIcons<T>(dryRun: boolean) {
+export function fillMissingIcons<T>(dryRun: boolean, force = false) {
   return post<T>({
     url: '/panel/itemIcon/fillMissingIcons',
-    data: { dryRun },
+    data: { dryRun, force },
   })
 }
