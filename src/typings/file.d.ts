@@ -6,6 +6,9 @@ declare namespace File {
 		fileName: string
 		method: number
 		ext: string
+		path?: string
+		size?: number
+		kind?: 'icon' | 'wallpaper'
 	}
 
 
