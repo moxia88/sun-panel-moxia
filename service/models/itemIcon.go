@@ -20,6 +20,9 @@ type ItemIcon struct {
 	UrlsJson        string                 `gorm:"type:text" json:"-"`
 	Urls            []datatype.ItemIconUrl `gorm:"-" json:"urls,omitempty"`
 	Description     string                 `gorm:"type:varchar(1000)" json:"description"`
+	ClickCount      int                    `gorm:"type:int(11);default:0" json:"clickCount"`
+	TagsJson        string                 `gorm:"type:text" json:"-"`
+	Tags            []string               `gorm:"-" json:"tags,omitempty"`
 	OpenMethod      int                    `gorm:"type:tinyint(1)" json:"openMethod"`
 	Sort            int                    `gorm:"type:int(11)" json:"sort"`
 	ItemIconGroupId int                    `json:"itemIconGroupId"`
