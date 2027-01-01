@@ -19,8 +19,6 @@
 
 ---
 
-[[ 简体中文 ]](https://sun-panel-doc.enianteam.com/zh_cn/introduce/project.html) |
-[[ English ]](https://sun-panel-doc.enianteam.com/introduce/project.html)
 
 <div align=center>
 
@@ -28,17 +26,8 @@
 
 # Sun-Panel
 
-[![Github](https://img.shields.io/badge/Github-123456?logo=github&labelColor=242424)](https://github.com/hslr-s/sun-panel)
-[![Gitee](https://img.shields.io/badge/Gitee-123456?logo=gitee&labelColor=c71d23)](https://gitee.com/hslr/sun-panel)
-[![Bilibili](https://img.shields.io/badge/Bilibili-123456?logo=bilibili&logoColor=fff&labelColor=fb7299)](https://space.bilibili.com/27407696/channel/collectiondetail?sid=2023810)
-[![YouTube](https://img.shields.io/badge/YouTube-123456?logo=youtube&labelColor=ff0000)](https://www.youtube.com/channel/UCKwbFmKU25R602z6P2fgPYg)
-<br>
-[![GitHub User's stars](https://img.shields.io/github/stars/hslr-s%2Fsun-panel?style=flat&logo=github)](https://github.com/hslr-s/sun-panel)
-[![github downloads](https://img.shields.io/github/downloads/hslr-s/sun-panel/total.svg?logo=github)](https://github.com/hslr-s/sun-panel/releases)
-
-[[ 中文文档 ]](https://sun-panel-doc.enianteam.com/zh_cn) |
-[[ Document ]](https://sun-panel-doc.enianteam.com) |
-[[ Demo ]](http://sunpaneldemo.enianteam.com) 
+[[ 上游中文文档 ]](https://doc.sun-panel.top/zh_cn) |
+[[ Upstream Document ]](https://doc.sun-panel.top)
 
 Server, NAS navigation panel, Homepage, Browser homepage.
 <br>
@@ -69,6 +58,7 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 - Chrome / Firefox 书签扩展（`tools/chrome-extension`、`tools/firefox-extension`）：一键/右键把当前页同步添加到 Sun-Panel，重复域名提醒合并、检测面板页自动登录。成品下载见 [Releases](https://github.com/moxia88/sun-panel-moxia/releases)：Firefox 签名版 `.xpi`（about:addons 从文件安装），Chrome 版 zip 解压后开发者模式加载
 - 标题自动获取（填地址后自动抓取网站标题/描述，也可点「获取标题」）
 - 图标像素微调（±20px 居中缩放）、本地已存图标列表（点选/删除）、搜索关键词带入域名前缀/域名/标题
+- **图标形状统一**：风格设置可选原始（不统一）/圆角方形/方形/圆形/超椭圆/自定义圆角（0–50% 滑杆）；非原始时透明底图标也统一底色成同形状瓷砖
 - **图标取色**：风格设置可统一图标背景颜色（如白色卡片）与不透明度，文字自动黑/白；图标编辑里有字体颜色调整、「自动取色」（一键取图标主色）、「提取色板」（提取图标相近颜色点选）、「吸色管」（在屏幕上任意吸色）
 - 右上角 Note 便签（多条、搜索、自动保存、置顶）
 - 站内搜索下拉、多选批量删除、长按分组标题拖动排序、长标题两行截断
@@ -88,14 +78,9 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 - 支持网页内置小窗口打开（部分网站屏蔽此功能）
 - 占用资源小
 
-## 🧊 最新完整文档（DOC）
+## 🧊 上游文档
 
-[最新完整文档（DOC）](https://sun-panel-doc.enianteam.com/)
-
-
-## 🎨 演示（demo）
-
-[查看演示站](https://sun-panel-doc.enianteam.com/introduce/demo_site.html)
+[上游完整文档（原作者维护，非本改版文档）](https://doc.sun-panel.top/)
 
 
 
@@ -229,7 +214,7 @@ docker compose -f docker-compose.offline.yml up -d --build
 
 ### 自编译运行
 
-[请参考完整文档](https://sun-panel-doc.enianteam.com/zh_cn/usage/compile.html)
+[请参考完整文档](https://doc.sun-panel.top/zh_cn/usage/compile.html)
 
 
 ## ❤️ 感谢
