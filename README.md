@@ -65,6 +65,7 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 - 一张卡片多个链接（镜像站场景），右键或卡片左上角按钮切换
 - 获取网站图标：优先网站自身，取不到再用 DuckDuckGo/Google；多个候选图标可挑选，坏图标自动过滤
 - 在线图标搜索：Iconify 图标集（icon-sets.iconify.design）/ igoutu.cn + 24 个内置常用图标
+- 重复域名提醒：添加时若相同域名已有卡片，弹窗列出并可选合并为备用链接/仍然添加/取消（扩展同样提醒）
 - Chrome 书签扩展（`tools/chrome-extension`）：一键/右键把当前页同步添加到 Sun-Panel
 - 标题自动获取（填地址后自动抓取网站标题/描述，也可点「获取标题」）
 - 图标像素微调（±20px 居中缩放）、本地已存图标列表（点选/删除）、搜索关键词带入域名前缀/域名/标题
