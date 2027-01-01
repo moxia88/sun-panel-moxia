@@ -3,6 +3,7 @@ import { NAvatar } from 'naive-ui'
 import { computed, ref, watch, withDefaults } from 'vue'
 import { SvgIconOnline } from '@/components/common'
 import { commonIconUrl } from '@/utils/commonIcons'
+import { usePanelState } from '@/store'
 
 interface Prop {
   itemIcon?: Panel.ItemIcon | null
@@ -13,9 +14,20 @@ interface Prop {
 
 const props = withDefaults(defineProps<Prop>(), { size: 70, fallbackText: '' })
 const defaultBackground = '#2a2a2a6b'
+const panelState = usePanelState()
+const iconRadius = computed(() => {
+  const shape = panelState.panelConfig.iconShape || 'original'
+  if (shape === 'square') return '0%'
+  if (shape === 'circle') return '50%'
+  if (shape === 'squircle') return '32%'
+  if (shape === 'custom') return `${panelState.panelConfig.iconRadius ?? 22}%`
+  return '22%'
+})
 const defaultStyle = computed(() => ({
   width: `${props.size}px`,
   height: `${props.size}px`,
+  borderRadius: iconRadius.value,
+  overflow: 'hidden',
 }))
 
 const currentSrc = ref(props.itemIcon?.src || '')
@@ -33,6 +45,9 @@ watch(() => props.itemIcon?.src, (src) => {
 // centre the icon on its background, while large icons still fill the tile.
 const imageStyle = computed(() => {
   const scale = props.itemIcon?.iconScale || 0
+  const shape = panelState.panelConfig.iconShape || 'original'
+  if (shape !== 'original' && !scale)
+    return { width: '100%', height: '100%', objectFit: 'cover' as const }
   if (isSvg.value) {
     const d = Math.max(10, 35 + scale)
     return { width: `${d}px`, height: `${d}px` }
@@ -83,7 +98,7 @@ function handleImageError() {
         <NAvatar
           v-if="itemIcon.itemType === 1 || (itemIcon.itemType === 2 && imageFailed)"
           :size="props.size"
-          :style="{ backgroundColor: (forceBackground ?? itemIcon.backgroundColor) || defaultBackground }"
+          :style="{ backgroundColor: (forceBackground ?? itemIcon.backgroundColor) || defaultBackground, borderRadius: iconRadius }"
         >
           {{ itemIcon.itemType === 1 ? itemIcon.text : fallbackLetter }}
         </NAvatar>
@@ -107,7 +122,7 @@ function handleImageError() {
         <NAvatar
           v-else-if="itemIcon.itemType === 3"
           :size="props.size"
-          :style="{ backgroundColor: (forceBackground ?? itemIcon.backgroundColor) || defaultBackground }"
+          :style="{ backgroundColor: (forceBackground ?? itemIcon.backgroundColor) || defaultBackground, borderRadius: iconRadius }"
         >
           <img v-if="commonIconUrl(itemIcon.text)" :src="commonIconUrl(itemIcon.text)" :style="{ width: `${Math.max(10, 35 + (itemIcon.iconScale || 0))}px`, height: `${Math.max(10, 35 + (itemIcon.iconScale || 0))}px` }" style="filter: invert(1)" :alt="itemIcon.text">
           <SvgIconOnline v-else style="font-size: 35px;" :icon="itemIcon.text" />
