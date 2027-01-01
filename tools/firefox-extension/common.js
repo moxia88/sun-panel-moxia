@@ -67,8 +67,16 @@ async function mergeAsAlternate(token, dup, { title, url }) {
   const existing = (data?.list || []).find(i => i.id === dup.id)
   if (!existing)
     throw new Error('已有卡片不存在')
+  const norm = s => String(s || '').trim().toLowerCase().replace(/\/$/, '')
+  if (norm(existing.url) === norm(url))
+    throw new Error('这个地址和已有卡片的主链接完全相同，无需合并（想保留两张就选「仍然添加」）')
   existing.urls = existing.urls || []
-  if (existing.url !== url && !existing.urls.some(u => u.url === url))
-    existing.urls.push({ name: title || '备用链接', url, lanUrl: '' })
-  return api('/panel/itemIcon/edit', existing, token)
+  if (existing.urls.some(u => norm(u.url) === norm(url)))
+    throw new Error('这个地址已经在备用链接里了')
+  existing.urls.push({ name: title || '备用链接', url, lanUrl: '' })
+  delete existing.user
+  const saved = await api('/panel/itemIcon/edit', existing, token)
+  if (!(saved?.urls || []).some(u => norm(u.url) === norm(url)))
+    throw new Error('服务器未保存备用链接')
+  return saved
 }
