@@ -9,7 +9,8 @@ import type { BookmarkImportResult, BookmarkMergeMode } from '@/utils/bookmarkIm
 import { isBookmarkHtml, normalizeHostname, parseBookmarkHtml } from '@/utils/bookmarkImport'
 import { get as getAbout } from '@/api/system/about'
 import { edit as addGroup, getList as getGroupList } from '@/api/panel/itemIconGroup'
-import { addMultiple as addMultipleIcons, edit as editIcon, getListByGroupId } from '@/api/panel/itemIcon'
+import { addMultiple as addMultipleIcons, edit as editIcon, fillMissingIcons, getListByGroupId } from '@/api/panel/itemIcon'
+import type { FillMissingIconsResult } from '@/api/panel/itemIcon'
 
 import { t } from '@/locales'
 
@@ -229,6 +230,7 @@ async function exportIcons(): Promise<IconGroup[]> {
             lanUrl: iconElement.lanUrl || '',
             urls: iconElement.urls || [],
             description: iconElement.description || '',
+            tags: iconElement.tags || [],
             openMethod: iconElement.openMethod || 1,
           })
         }
@@ -354,6 +356,16 @@ async function handleStartImport() {
     }
     importRoundModalShow.value = false
     ms.success(`${t('common.success')}, ${t('common.refreshPage')}`)
+    // Auto-fill missing icons in the background; never block the import.
+    if (checkedItems.value.includes('icons')) {
+      ms.info('正在后台自动补全缺失图标…')
+      fillMissingIcons<FillMissingIconsResult>(false)
+        .then(({ code, data }) => {
+          if (code === 0 && data)
+            ms.success(`图标补全完成：补上 ${data.filled} 张，失败 ${data.failed} 张，刷新页面查看`)
+        })
+        .catch(() => {})
+    }
   }
   finally {
     loading.value = false
