@@ -124,7 +124,17 @@
         "auto": "Follow the system ",
         "dark": "Dark ",
         "light": "Light "
-      }
+      },
+      "avatar": "Avatar",
+      "avatarUpload": "Upload avatar",
+      "avatarUrl": "Avatar image URL",
+      "avatarUrlPlaceholder": "Paste an image URL and save",
+      "avatarSave": "Save avatar",
+      "avatarClear": "Clear avatar",
+      "avatarSaved": "Avatar saved",
+      "avatarHint": "Without an avatar, an initial letter with a per-account colour is shown",
+      "admin": "Admin",
+      "accountSettings": "Account settings"
     },
     "imageCleanup": {
       "appName": "Image Cleanup",
