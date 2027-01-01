@@ -35,6 +35,7 @@ declare namespace Panel {
         // bgColor ?: string
         backgroundColor ?: string
         fontColor ?: string
+        iconScale ?: number
     }
 
     interface State {
