@@ -80,3 +80,27 @@ async function mergeAsAlternate(token, dup, { title, url }) {
     throw new Error('服务器未保存备用链接')
   return saved
 }
+
+// Detect a Sun-Panel instance on the current tab: verify the API answers,
+// then read the logged-in token the panel itself stored in localStorage,
+// so no password entry is needed.
+async function detectCurrentTab() {
+  const [tab] = await ext.tabs.query({ active: true, currentWindow: true })
+  if (!tab?.url || !/^https?:/.test(tab.url))
+    throw new Error('当前页不是 http(s) 页面')
+  const origin = new URL(tab.url).origin
+  const res = await fetch(`${origin}/api/openness/getAboutDescription`).catch(() => null)
+  const json = res ? await res.json().catch(() => null) : null
+  if (!json || json.code !== 0)
+    throw new Error('当前页不是 Sun-Panel（接口无响应）')
+  let auth = null
+  try {
+    const [injected] = await ext.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => localStorage.getItem('AUTH_TOKEN'),
+    })
+    auth = JSON.parse(injected?.result || 'null')?.data || null
+  }
+  catch { /* token read is best-effort */ }
+  return { origin, token: auth?.token || '', username: auth?.userInfo?.username || auth?.userInfo?.name || '' }
+}
