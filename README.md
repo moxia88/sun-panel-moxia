@@ -73,7 +73,7 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 - 图片清理系统应用（一键清理未使用的上传图片）
 - 自定义搜索引擎
 - 登录状态保存 30 天，容器重启/更新不掉线
-- Docker 镜像发布到 GHCR：`ghcr.io/moxia88/sun-panel-moxia:latest`，推代码自动构建
+- Docker 镜像发布到 Docker Hub `moxia88/sun-panel-moxia:latest` 和 GHCR `ghcr.io/moxia88/sun-panel-moxia:latest`，推代码自动构建
 
 ## 😎 特点
 
@@ -173,14 +173,15 @@ Server, NAS navigation panel, Homepage, Browser homepage.
 > 注意：`docker pull hslr/sun-panel` 拉取的是原作者的官方镜像，
 > 不包含本仓库的修改功能，不要用它部署本版本。
 
-**方式一：Docker Compose 拉取 GHCR 镜像（推荐）**
+**方式一：Docker Compose 拉取镜像（推荐，Docker Hub / GHCR 任选）**
 
 新建目录，放入 `docker-compose.yml`：
 
 ```yaml
 services:
   sun-panel:
-    image: ghcr.io/moxia88/sun-panel-moxia:latest
+    image: moxia88/sun-panel-moxia:latest
+    # 也可以换成 ghcr.io/moxia88/sun-panel-moxia:latest
     container_name: sun-panel-moxia
     restart: unless-stopped
     ports:
