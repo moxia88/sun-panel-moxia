@@ -102,3 +102,10 @@ export function getIconColors<T>(url: string) {
     data: { url },
   })
 }
+
+export function getSiteTitle<T>(url: string) {
+  return post<T>({
+    url: '/panel/itemIcon/getSiteTitle',
+    data: { url },
+  })
+}
