@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NAlert, NButton, NButtonGroup, NCard, NEllipsis, NGrid, NGridItem, NImage, NImageGroup, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NAlert, NButton, NButtonGroup, NCard, NCheckbox, NEllipsis, NGrid, NGridItem, NImage, NImageGroup, NSpin, useDialog, useMessage } from 'naive-ui'
 import { onMounted, ref } from 'vue'
 import { deletes, getList } from '@/api/system/file'
 import { set as savePanelConfig } from '@/api/panel/userConfig'
@@ -18,6 +18,57 @@ const ms = useMessage()
 const dialog = useDialog()
 const panelStore = usePanelState()
 const loading = ref(false)
+const selectMode = ref(false)
+const selectedIds = ref<number[]>([])
+
+function toggleSelect(id: number) {
+  const i = selectedIds.value.indexOf(id)
+  if (i >= 0)
+    selectedIds.value.splice(i, 1)
+  else
+    selectedIds.value.push(id)
+}
+
+function selectAll() {
+  selectedIds.value = imageList.value.map(item => item.id as number)
+}
+
+function invertSelect() {
+  const all = imageList.value.map(item => item.id as number)
+  selectedIds.value = all.filter(id => !selectedIds.value.includes(id))
+}
+
+function exitSelectMode() {
+  selectMode.value = false
+  selectedIds.value = []
+}
+
+function handleBatchDelete() {
+  if (!selectedIds.value.length)
+    return
+  dialog.warning({
+    title: t('common.warning'),
+    content: t('apps.uploadsFileManager.batchDeleteConfirm', { count: selectedIds.value.length }),
+    positiveText: t('common.confirm'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: async () => {
+      try {
+        const { code, msg } = await deletes([...selectedIds.value])
+        if (code === 0) {
+          ms.success(t('common.success'))
+          exitSelectMode()
+          getFileList()
+        }
+        else {
+          ms.error(`${t('common.failed')}:${msg}`)
+        }
+      }
+      catch {
+        ms.error(t('common.failed'))
+      }
+    },
+  })
+}
 const infoModalState = ref<InfoModalState>({
   show: false,
   title: '',
@@ -89,6 +140,20 @@ onMounted(() => {
     <NAlert type="info" :bordered="false">
       {{ $t('apps.uploadsFileManager.alertText') }}
     </NAlert>
+    <div v-if="imageList.length" class="flex flex-wrap items-center gap-2 mt-2">
+      <NButton v-if="!selectMode" size="small" @click="selectMode = true">
+        {{ $t('apps.uploadsFileManager.multiSelect') }}
+      </NButton>
+      <template v-else>
+        <span class="text-sm">{{ $t('apps.uploadsFileManager.selectedCount', { count: selectedIds.length }) }}</span>
+        <NButton size="small" @click="selectAll">{{ $t('apps.uploadsFileManager.selectAll') }}</NButton>
+        <NButton size="small" @click="invertSelect">{{ $t('apps.uploadsFileManager.invertSelect') }}</NButton>
+        <NButton size="small" type="error" :disabled="!selectedIds.length" @click="handleBatchDelete">
+          {{ $t('apps.uploadsFileManager.batchDelete') }}
+        </NButton>
+        <NButton size="small" @click="exitSelectMode">{{ $t('apps.uploadsFileManager.doneSelect') }}</NButton>
+      </template>
+    </div>
     <div class="flex justify-center mt-2">
       <div v-if="imageList.length === 0 && !loading" class="flex">
         {{ $t('apps.uploadsFileManager.nothingText') }}
@@ -96,10 +161,11 @@ onMounted(() => {
       <NImageGroup v-else>
         <NGrid cols="2 300:2 600:4 900:6 1100:9" :x-gap="5" :y-gap="5">
           <NGridItem v-for=" item, index in imageList" :key="index">
-            <NCard size="small" style="border-radius: 5px;" :bordered="true">
+            <NCard size="small" style="border-radius: 5px;" :bordered="true" :class="selectMode && selectedIds.includes(item.id as number) ? 'outline outline-2 outline-emerald-500' : ''">
               <template #cover>
-                <div class="card transparent-grid">
-                  <NImage :lazy="true" style="object-fit: contain;height: 100%;" :src="item.src" />
+                <div class="card transparent-grid relative" @click="selectMode && toggleSelect(item.id as number)">
+                  <NImage :lazy="true" style="object-fit: contain;height: 100%;" :src="item.src" :preview-disabled="selectMode" />
+                  <NCheckbox v-if="selectMode" class="absolute left-1 top-1" :checked="selectedIds.includes(item.id as number)" @click.stop @update:checked="toggleSelect(item.id as number)" />
                 </div>
               </template>
               <template #footer>
