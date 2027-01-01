@@ -1,4 +1,5 @@
 const $ = id => document.getElementById(id)
+let pendingAdd = null
 const msg = (text, ok) => { $('msg').textContent = text; $('msg').className = ok ? 'ok' : 'err' }
 
 async function init() {
@@ -58,8 +59,11 @@ $('addBtn').onclick = async () => {
   try {
     const { token } = await getConfig()
     const dups = await checkDuplicate(token, url)
-    if (dups.length && !confirm(`相同域名已存在 ${dups.length} 张卡片：\n${dups.map(d => `· ${d.title}${d.exact ? '（地址完全相同）' : ''}`).join('\n')}\n\n仍然添加吗？`)) {
-      msg('已取消（重复域名）')
+    if (dups.length) {
+      pendingAdd = { token, title, url, groupId, dup: dups[0] }
+      $('dupText').innerHTML = `⚠️ 相同域名已存在 ${dups.length} 张卡片：<br>${dups.map(d => `· ${d.title}${d.exact ? '（地址完全相同）' : ''}`).join('<br>')}`
+      $('dupBox').hidden = false
+      msg('')
       return
     }
     await addBookmark(token, { title, url, description: $('desc').value.trim(), groupId })
@@ -76,3 +80,25 @@ $('addBtn').onclick = async () => {
 }
 
 init()
+
+$('mergeBtn').onclick = async () => {
+  if (!pendingAdd) return
+  try {
+    await mergeAsAlternate(pendingAdd.token, pendingAdd.dup, pendingAdd)
+    $('dupBox').hidden = true
+    msg(`✅ 已合并到「${pendingAdd.dup.title}」的备用链接`, true)
+    setTimeout(() => window.close(), 900)
+  }
+  catch (e) { msg(`合并失败：${e.message}`) }
+}
+$('stillBtn').onclick = async () => {
+  if (!pendingAdd) return
+  try {
+    await addBookmark(pendingAdd.token, { title: pendingAdd.title, url: pendingAdd.url, description: $('desc').value.trim(), groupId: pendingAdd.groupId })
+    $('dupBox').hidden = true
+    msg('✅ 已添加', true)
+    setTimeout(() => window.close(), 900)
+  }
+  catch (e) { msg(`添加失败：${e.message}`) }
+}
+$('cancelBtn').onclick = () => { $('dupBox').hidden = true; pendingAdd = null; msg('已取消') }
