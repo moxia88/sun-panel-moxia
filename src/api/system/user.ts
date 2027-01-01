@@ -18,10 +18,10 @@ export function getReferralCode<T>() {
   })
 }
 
-export function updateInfo<T>(name: string) {
+export function updateInfo<T>(name: string, headImage: string) {
   return post<T>({
     url: '/user/updateInfo',
-    data: { name },
+    data: { name, headImage },
   })
 }
 
