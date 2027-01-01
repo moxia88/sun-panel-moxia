@@ -3,7 +3,7 @@ import { computed, defineEmits, defineProps, ref, watch } from 'vue'
 import type { FormInst, FormRules } from 'naive-ui'
 import { NButton, NForm, NFormItem, NGrid, NGridItem, NInput, NInputGroup, NModal, NSelect, useMessage } from 'naive-ui'
 import IconEditor from './IconEditor.vue'
-import { downloadSiteFavicon, edit, getSiteFaviconCandidates } from '@/api/panel/itemIcon'
+import { downloadSiteFavicon, edit, getSiteFaviconCandidates, getSiteTitle } from '@/api/panel/itemIcon'
 import type { SiteFaviconCandidate } from '@/api/panel/itemIcon'
 import { getList as getGroupList } from '@/api/panel/itemIconGroup'
 import { t } from '@/locales'
@@ -19,6 +19,7 @@ const emit = defineEmits<Emit>()
 const ms = useMessage()
 const submitLoading = ref(false)
 const getIconLoading = ref([false, false])
+const getTitleLoading = ref(false)
 const itemIconGroupOptions = ref<{
   label: string
   value: number
@@ -124,6 +125,33 @@ const iconCandidateShow = ref(false)
 const iconCandidateLoading = ref(false)
 const failedIconCandidates = ref<string[]>([])
 
+async function fetchSiteTitle(overwrite = false) {
+  const url = model.value.url || model.value.lanUrl
+  if (!url || getTitleLoading.value)
+    return
+  if (!overwrite && model.value.title)
+    return
+  getTitleLoading.value = true
+  try {
+    const { code, data } = await getSiteTitle<{ title: string, description: string }>(url)
+    if (code === 0 && data?.title) {
+      model.value.title = data.title.slice(0, 255)
+      if (!model.value.description && data.description)
+        model.value.description = data.description
+    }
+    else if (overwrite) {
+      ms.error('获取标题失败')
+    }
+  }
+  catch {
+    if (overwrite)
+      ms.error('获取标题失败')
+  }
+  finally {
+    getTitleLoading.value = false
+  }
+}
+
 async function getIconByUrl(url: string, loadingIndex: number) {
   getIconLoading.value[loadingIndex] = true
   try {
@@ -218,7 +246,12 @@ function getGroupListOptions() {
           </NGridItem>
           <NGridItem span="2 500:1">
             <NFormItem path="title" :label="$t('common.title')">
-              <NInput v-model:value="model.title" type="text" show-count :maxlength="255" />
+              <NInputGroup>
+                <NInput v-model:value="model.title" type="text" show-count :maxlength="255" />
+                <NButton :disabled="!model.url && !model.lanUrl" :loading="getTitleLoading" @click="fetchSiteTitle(true)">
+                  {{ $t('iconItem.getTitle') }}
+                </NButton>
+              </NInputGroup>
             </NFormItem>
           </NGridItem>
         </NGrid>
@@ -229,7 +262,7 @@ function getGroupListOptions() {
         <NFormItem path="url" :label="$t('iconItem.url')">
           <!-- <NSelect :style="{ width: '100px' }" :options="urlProtocolOptions" /> -->
           <NInputGroup>
-            <NInput v-model:value="model.url" type="text" :maxlength="1000" placeholder="http(s)://" />
+            <NInput v-model:value="model.url" type="text" :maxlength="1000" placeholder="http(s)://" @blur="fetchSiteTitle(false)" />
             <NButton :disabled="!model.url" :loading="getIconLoading[0]" @click="getIconByUrl(model.url, 0)">
               {{ $t('iconItem.getIcon') }}
             </NButton>
