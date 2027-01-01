@@ -424,17 +424,13 @@ function getDropdownMenuOptions() {
 
   ]
 
-  if (currentRightSelectItem.value?.lanUrl && panelState.networkMode === PanelStateNetworkModeEnum.wan) {
-    dropdownMenuOptions.push({
-      label: t('panelHome.openLanUrl'),
-      key: 'openLanUrl',
-    })
-  }
-
-  if (currentRightSelectItem.value?.lanUrl && panelState.networkMode === PanelStateNetworkModeEnum.lan) {
+  if (currentRightSelectItem.value?.lanUrl) {
     dropdownMenuOptions.push({
       label: t('panelHome.openWanUrl'),
       key: 'openWanUrl',
+    }, {
+      label: t('panelHome.openLanUrl'),
+      key: 'openLanUrl',
     })
   }
 
