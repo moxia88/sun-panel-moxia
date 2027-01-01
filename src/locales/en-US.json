@@ -312,7 +312,17 @@
     "bringTitle": "Title",
     "getTitle": "Get title",
     "moveToGroup": "Move to group",
-    "moveSuccess": "Moved to \"{group}\""
+    "moveSuccess": "Moved to \"{group}\"",
+    "flaticonTip": "Icons from Flaticon; free use requires attribution",
+    "flaticonKey": "Flaticon API Key",
+    "flaticonKeyPlaceholder": "Paste your key from api.flaticon.com",
+    "flaticonKeySet": "Configured",
+    "flaticonKeyNotSet": "Not configured",
+    "flaticonKeySave": "Save key",
+    "flaticonKeyClear": "Clear",
+    "flaticonKeySaved": "Flaticon API key saved",
+    "flaticonKeyCleared": "Flaticon API key cleared",
+    "flaticonKeyHint": "Stored per account and never shown in full. Once set, Flaticon appears as an icon search source. Free icons require attribution."
   },
   "login": {
     "loginButton": "Login",
