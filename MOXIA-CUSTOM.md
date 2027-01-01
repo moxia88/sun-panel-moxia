@@ -98,9 +98,9 @@ This is a modified build of the last open-source Sun-Panel release, v1.3.0
 
 10. **Deployment**
     - Host port 5666 → container 3002.
-    - GHCR image `ghcr.io/moxia88/sun-panel-moxia:latest`, rebuilt by
-      GitHub Actions on every push to `main`
-      (`docker-compose.ghcr.yml`).
+    - Docker Hub image `moxia88/sun-panel-moxia:latest` and GHCR image
+      `ghcr.io/moxia88/sun-panel-moxia:latest`, rebuilt by GitHub Actions
+      on every push to `main` (`docker-compose.ghcr.yml`).
     - Offline package in Releases: prebuilt frontend, static linux/amd64
       binary and vendored Go dependencies; `Dockerfile.offline` is
       `FROM scratch` and pulls/downloads nothing.
