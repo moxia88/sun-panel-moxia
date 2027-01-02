@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { NAvatar } from 'naive-ui'
-import { computed, ref, watch, withDefaults } from 'vue'
-import { SvgIconOnline } from '@/components/common'
+import { computed, defineAsyncComponent, ref, watch, withDefaults } from 'vue'
 import { commonIconUrl } from '@/utils/commonIcons'
 import { usePanelState } from '@/store'
+
+// Online icons are rare on a typical homepage; load @iconify/vue lazily
+// instead of shipping it in the first-screen bundle.
+const SvgIconOnline = defineAsyncComponent(() => import('@/components/common/SvgIconOnline/index.vue'))
 
 interface Prop {
   itemIcon?: Panel.ItemIcon | null
