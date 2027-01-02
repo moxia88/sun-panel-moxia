@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, defineEmits, onMounted, onUnmounted, ref } from 'vue'
 import { NAvatar, NButton, NCheckbox, NInput, useMessage } from 'naive-ui'
-import { ItemIcon, SvgIcon } from '@/components/common'
+import ItemIcon from '@/components/common/ItemIcon/index.vue'
+import SvgIcon from '@/components/common/SvgIcon/index.vue'
 import { useModuleConfig } from '@/store/modules'
 import { useAuthStore } from '@/store'
 import { VisitMode } from '@/enums/auth'
@@ -346,6 +347,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (searchEmitTimer) {
+    clearTimeout(searchEmitTimer)
+    searchEmitTimer = null
+  }
   window.removeEventListener('keydown', handleGlobalKeydown)
   window.removeEventListener('sun-panel:search', handleExternalSearch)
 })
