@@ -4,7 +4,7 @@ import { NBackTop, NButton, NButtonGroup, NDropdown, NModal, NSkeleton, NSpin, u
 import { computed, defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { AppIcon } from './components'
 import { Clock, SearchBox, SystemMonitor } from '@/components/deskModule'
-import { SvgIcon } from '@/components/common'
+import SvgIcon from '@/components/common/SvgIcon/index.vue'
 import { deletes, edit, getListAll, recordClick, saveSort } from '@/api/panel/itemIcon'
 import { getList as getGroupList, saveSort as saveGroupSort } from '@/api/panel/itemIconGroup'
 
@@ -252,8 +252,15 @@ const frequentItems = computed(() =>
 // scrollbar jump badly on large/small groups. (Once a group has been
 // rendered, `auto` in contain-intrinsic-size reuses its real height.)
 const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
+let viewportResizeRaf = 0
 function onViewportResize() {
-  viewportWidth.value = window.innerWidth
+  // Coalesce resize storms into one reactive update per frame.
+  if (viewportResizeRaf)
+    return
+  viewportResizeRaf = requestAnimationFrame(() => {
+    viewportResizeRaf = 0
+    viewportWidth.value = window.innerWidth
+  })
 }
 function groupIntrinsicSize(count: number): string {
   const cfg = panelState.panelConfig
@@ -634,6 +641,8 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportResize)
+  if (viewportResizeRaf)
+    cancelAnimationFrame(viewportResizeRaf)
 })
 
 // 前端搜索过滤
@@ -1107,7 +1116,6 @@ html {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  /* background: url(@/assets/start_sky.jpg) no-repeat; */
 
   transform: scale(1.05);
 }
