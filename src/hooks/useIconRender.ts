@@ -1,5 +1,5 @@
 import { h } from 'vue'
-import { SvgIconOnline } from '@/components/common'
+import SvgIconOnline from '@/components/common/SvgIconOnline/index.vue'
 
 export const useIconRender = () => {
   interface IconConfig {
