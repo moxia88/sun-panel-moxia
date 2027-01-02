@@ -1,6 +1,7 @@
 package sucaiIcons
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -18,6 +19,10 @@ import (
 // the browser cannot reach api.iconify.design directly. DetailURL keeps the
 // remote SVG URL for the existing download-and-save flow.
 func SearchIconify(keyword string) ([]Icon, error) {
+	return SearchIconifyContext(context.Background(), keyword)
+}
+
+func SearchIconifyContext(ctx context.Context, keyword string) ([]Icon, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return nil, errors.New("keyword is empty")
@@ -27,7 +32,7 @@ func SearchIconify(keyword string) ([]Icon, error) {
 	}
 	client := sharedClient
 	searchURL := "https://api.iconify.design/search?query=" + url.QueryEscape(keyword) + "&limit=64"
-	body, err := fetchWithRetry(client, searchURL, 2*1024*1024)
+	body, err := fetchWithRetry(ctx, client, searchURL, 2*1024*1024)
 	if err != nil {
 		err = fmt.Errorf("Iconify 连接超时，已重试3次，请稍后再试或先用 igoutu")
 		searchCache.put("iconify:"+keyword, cacheEntry{err: err, at: time.Now()})
@@ -56,9 +61,13 @@ func SearchIconify(keyword string) ([]Icon, error) {
 		wg.Add(1)
 		go func(i int, name, svgURL string) {
 			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			svg, err := fetchWithRetry(client, svgURL, 256*1024)
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				return
+			}
+			svg, err := fetchWithRetry(ctx, client, svgURL, 256*1024)
 			if err != nil || !strings.Contains(string(svg), "<svg") {
 				return
 			}
@@ -88,13 +97,17 @@ func SearchIconify(keyword string) ([]Icon, error) {
 	return result, nil
 }
 
-func fetchWithRetry(client *http.Client, rawURL string, maxBytes int64) ([]byte, error) {
+func fetchWithRetry(ctx context.Context, client *http.Client, rawURL string, maxBytes int64) ([]byte, error) {
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
-			time.Sleep(time.Duration(attempt) * time.Second)
+			select {
+			case <-time.After(time.Duration(attempt) * time.Second):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
 		}
-		req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 		if err != nil {
 			return nil, err
 		}
