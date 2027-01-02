@@ -227,3 +227,5 @@ come from the configured mirrors).
   opens AppStarter at UserInfo, where the avatar can be uploaded
   (/api/file/uploadImg), set by URL, or cleared via /user/updateInfo
   (headImage); the card updates immediately.
+
+- CI note (2027-01-02): Docker `latest` was overwritten by an older queued build; this commit rebuilds `latest` from current main. Adding a workflow concurrency group is pending a token with Workflows permission.
