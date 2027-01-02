@@ -1,8 +1,15 @@
 package siteFavicon
 
 import (
+	"bytes"
+	"encoding/base64"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -119,4 +126,45 @@ func TestFaviconCandidatesCapped(t *testing.T) {
 	if !found {
 		t.Fatalf("/favicon.ico missing from capped candidates: %v", candidates)
 	}
+}
+
+// Same icon bytes must land on the same content-addressed path, so a
+// repeat fetch reuses the file (and its DB row) instead of piling up.
+func TestSaveDataURIContentAddressedDedupe(t *testing.T) {
+	dir := t.TempDir()
+	// 1x1 PNG is a placeholder and rejected; use a 2x2 PNG.
+	uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString(mustPNG(t))
+	f1, err := SaveDataURI(uri, dir, 1024*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name1 := f1.Name()
+	f1.Close()
+	f2, err := SaveDataURI(uri, dir, 1024*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name2 := f2.Name()
+	f2.Close()
+	if name1 != name2 {
+		t.Fatalf("same content, different paths: %s vs %s", name1, name2)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || filepath.Base(name1) != entries[0].Name() {
+		t.Fatalf("expected exactly one stored file, got %d", len(entries))
+	}
+}
+
+func mustPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{255, 0, 0, 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }
