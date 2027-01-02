@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { NButton, NDrawer, NDrawerContent, NInput, NSpin, useDialog, useMessage } from 'naive-ui'
 import type { NoteInfo } from '@/api/panel/note'
 import { deleteNotes, editNote, getNoteList } from '@/api/panel/note'
-import { SvgIcon } from '@/components/common'
+import SvgIcon from '@/components/common/SvgIcon/index.vue'
 import { t } from '@/locales'
 
 interface Props {
@@ -235,8 +235,14 @@ watch(() => props.visible, (visible) => {
 }, { immediate: true })
 
 onBeforeUnmount(() => {
-  if (saveTimer)
+  if (saveTimer) {
     clearTimeout(saveTimer)
+    saveTimer = undefined
+  }
+  // Flush a pending draft instead of dropping it with the timer; the
+  // request itself outlives the component.
+  if (saveState.value === 'dirty')
+    saveDraft()
 })
 </script>
 
