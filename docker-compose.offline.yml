@@ -18,3 +18,8 @@ services:
     ports:
       - "5666:3002"
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
