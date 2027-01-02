@@ -53,15 +53,24 @@ const maxWidthUnitOption = [
   },
 ]
 
-// Local state is written immediately on every change; only the cloud
-// upload is debounced (dragging a slider used to save + toast every
-// second). Closing the tab inside the debounce window used to lose the
-// change, so beforeunload / tab-hide flushes the pending upload with a
-// keepalive fetch that survives unload.
+// Local state writes are debounced briefly (200ms: dragging a slider
+// fires the deep watcher continuously and each write serializes the
+// whole config to localStorage); the cloud upload stays debounced at
+// 800ms. Closing the tab inside either window must not lose the change,
+// so beforeunload / tab-hide flushes both, the upload with a keepalive
+// fetch that survives unload.
 // Watching through a getter keeps working after the config object is
 // replaced (cloud refresh / reset).
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+let localTimer: ReturnType<typeof setTimeout> | null = null
 let cloudPending = false
+function flushLocal() {
+  if (localTimer) {
+    clearTimeout(localTimer)
+    localTimer = null
+  }
+  panelState.recordState()
+}
 function flushSave() {
   if (saveTimer) {
     clearTimeout(saveTimer)
@@ -69,12 +78,12 @@ function flushSave() {
   }
   if (cloudPending) {
     cloudPending = false
-    panelState.recordState()
+    flushLocal()
     uploadCloud()
   }
 }
 function flushSaveKeepalive() {
-  panelState.recordState()
+  flushLocal()
   if (!cloudPending)
     return
   cloudPending = false
@@ -103,8 +112,10 @@ function onVisibilityChange() {
     flushSaveKeepalive()
 }
 watch(() => panelState.panelConfig, () => {
-  // Instant local persistence; cloud upload stays debounced.
-  panelState.recordState()
+  // Debounced local persistence; cloud upload stays debounced longer.
+  if (localTimer)
+    clearTimeout(localTimer)
+  localTimer = setTimeout(flushLocal, 200)
   cloudPending = true
   if (saveTimer)
     clearTimeout(saveTimer)
