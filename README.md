@@ -180,6 +180,11 @@ services:
     # 也可以换成 ghcr.io/moxia88/sun-panel-moxia:latest
     container_name: sun-panel-moxia
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - "5666:3002"
     volumes:
