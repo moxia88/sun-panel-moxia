@@ -1,6 +1,7 @@
 package sucaiIcons
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -45,7 +46,7 @@ type Icon struct {
 	DetailURL string `json:"detailUrl"`
 }
 
-func fetchPage(pageURL string) (*goquery.Document, error) {
+func fetchPage(ctx context.Context, pageURL string) (*goquery.Document, error) {
 	source := "图标站"
 	if strings.Contains(pageURL, "igoutu.cn") {
 		source = "igoutu"
@@ -56,11 +57,15 @@ func fetchPage(pageURL string) (*goquery.Document, error) {
 	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
-			// Backoff 1s, then 2s between attempts.
-			time.Sleep(time.Duration(attempt) * time.Second)
+			// Backoff 1s, then 2s between attempts (ctx-aware).
+			select {
+			case <-time.After(time.Duration(attempt) * time.Second):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
 		}
 		// Fresh request each attempt: a failed/timed-out request cannot be reused.
-		req, err := http.NewRequest(http.MethodGet, pageURL, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
 		if err != nil {
 			return nil, fmt.Errorf("%s 请求失败，请稍后再试或先用 Iconify", source)
 		}
@@ -105,6 +110,10 @@ func fetchPage(pageURL string) (*goquery.Document, error) {
 // public API; results are parsed from its server-rendered search page,
 // which needs no login. Only the first page is returned, capped.
 func Search(keyword string) ([]Icon, error) {
+	return SearchContext(context.Background(), keyword)
+}
+
+func SearchContext(ctx context.Context, keyword string) ([]Icon, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return nil, errors.New("keyword is empty")
@@ -113,7 +122,7 @@ func Search(keyword string) ([]Icon, error) {
 		return entry.icons, entry.err
 	}
 	searchURL := baseURL + "/s-" + url.PathEscape(keyword) + "-1.html"
-	doc, err := fetchPage(searchURL)
+	doc, err := fetchPage(ctx, searchURL)
 	if err != nil {
 		searchCache.put("sucai:"+keyword, cacheEntry{err: err, at: time.Now()})
 		return nil, err
@@ -148,10 +157,14 @@ func Search(keyword string) ([]Icon, error) {
 
 // FetchSVG downloads one icon's SVG from its detail page, sanitized.
 func FetchSVG(id string) (string, string, error) {
+	return FetchSVGContext(context.Background(), id)
+}
+
+func FetchSVGContext(ctx context.Context, id string) (string, string, error) {
 	if _, err := strconv.Atoi(id); err != nil {
 		return "", "", errors.New("invalid icon id")
 	}
-	doc, err := fetchPage(baseURL + "/detail/" + id + ".html")
+	doc, err := fetchPage(ctx, baseURL+"/detail/"+id+".html")
 	if err != nil {
 		return "", "", err
 	}
