@@ -106,7 +106,7 @@ func (a UsersApi) Deletes(c *gin.Context) {
 				return err
 			}
 			// 删除用户配置
-			if err := tx.Delete(&models.ModuleConfig{}, "user_id=?", v).Error; err != nil {
+			if err := tx.Delete(&models.UserConfig{}, "user_id=?", v).Error; err != nil {
 				return err
 			}
 			// // 删除文件记录（不删除资源文件）
