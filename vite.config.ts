@@ -71,6 +71,11 @@ export default defineConfig((env) => {
           manualChunks(id: string) {
             if (!id.includes('node_modules'))
               return undefined
+            // @iconify/vue contains '/vue/' and must not land in the
+            // always-loaded vendor-vue chunk: it is only needed when an
+            // online icon actually renders (lazy SvgIconOnline).
+            if (id.includes('@iconify'))
+              return undefined
             if (id.includes('naive-ui') || id.includes('@css-render') || id.includes('vueuc') || id.includes('seemly') || id.includes('evtd') || id.includes('treemate'))
               return 'vendor-naive'
             if (id.includes('/vue/') || id.includes('@vue/') || id.includes('vue-router') || id.includes('pinia') || id.includes('vue-i18n') || id.includes('@intlify'))
