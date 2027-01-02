@@ -190,3 +190,45 @@ PrepareStmt、txlock=immediate、前端选择性 COPY 清单、公开用户/toke
 - Alpine 3.18 / Go 1.21 已 EOL，根源是 go-sqlite3 版本旧，长期需升级依赖后跟随新 Alpine。
 - package-lock.json 已与 package.json 脱节（项目用 pnpm），npm ci 会报错，建议后续删除或标注。
 - WAL+NORMAL 断电丢最近事务、软删除不清理、万级书签虚拟列表等同第七节。
+
+## 十一、第三阶段极致轻量化专项（2027-01-02）
+
+### 审计与基线
+三路只读审计（前端/依赖、后端/SQLite、Docker/资源），前两阶段成果核实在位，不重复实施。基线环境：Linux x86_64、4 核、Node v24.22.1、Go 1.21.13，本地临时目录、静态二进制+prebuilt/web。基线实测：dist 1,924,987 B / 73 文件；首屏 JS+CSS gz6 约 350 KB（vendor-naive gz6 210,790 B、vendor-vue raw 167,811 B、ImportExport chunk 72,777 B）；二进制 24,860,416 B；启动 0.16s；空闲 RSS 32 MB；低资源模式开/关 RSS 无差异。本地无 Docker，镜像靠 CI；ARM 无实机，标记待验证。
+
+### 分级清单与实施（SP3-1～12，全部完成，无回滚）
+- SP3-1 crypto-js 全量改按需 `crypto-js/md5`：ImportExport chunk 72,777→21,996 B（-69.8%），MD5 输出等价验证。
+- SP3-2 删死依赖 vuedraggable、@vueuse/core 及无人调用的 useBasicLayout；axios/crypto-js/@iconify/vue 移入 dependencies；pnpm-lock 以 pnpm@8.15.9 同步，--frozen-lockfile 验证通过。
+- SP3-3 Iconify 按需加载：manualChunks 排除 @iconify、SvgIconOnline 异步组件、common barrel 改直接路径导入 19 处；vendor-vue 167,811→148,264 B，iconify 独立懒 chunk 19,483 B。在线图标浏览器实渲染未做（无 Playwright/Chromium 受策略限制），以 chunk 分析+冒烟代替，如实标注。
+- SP3-4 resize rAF 合并、Style 本地写防抖 200ms（flush 保留）、SearchBox 定时器清理、NotePanel 卸载 flush 草稿。
+- SP3-5 删 /test 死路由与死资源（start_sky.jpg 等、public/logo.png 等、config/、4 个未用 svg 图标），删前全仓 grep 零引用；默认壁纸、common-icons 24 个未动。
+- SP3-6 单图标类出站接口统一并发信号量（32）+30s context 超时，共享 Transport（MaxIdleConnsPerHost=8），probeLink 限量 drain。副作用：igoutu 不可达时搜索 30s 截止（原可拖 60s+）。
+- SP3-7 ItemIcon.User 不再序列化（每条省约 280 B 空对象），decode 后清空 JSON 原文双份驻留；前端与扩展均不依赖该字段，已复核。
+- SP3-8 取色并发上限 2；favicon host 级失败负缓存 60s（上限 512 条，成功不缓存）；图标落盘内容 SHA-256 命名+同用户同路径复用 File 行，重复获取不新增文件/行。跨天同图标仍新增一行；并发同内容极端竞态仍可能双插（未加唯一索引，避免存量重复迁移风险）。
+- SP3-9 修复 UsersApi.Deletes 误删 ModuleConfig、漏删 UserConfig。
+- SP3-10 hashed /assets/ gzip 改 DefaultCompression，API 保持 BestSpeed；首屏四件套 359,395→304,417 B（-15.3%），304/404/Range 语义不回归。
+- SP3-11 .dockerignore 补嵌套 *.db/*.zip/*.log/conf/uploads；database/runtime 因会误杀 Go 包路径只用一层嵌套模式并注释。
+- SP3-12 compose 三份+README 加日志轮转（10m×3）；Dockerfile 删无用途 apk bash 与冗余 -config 层（启动自生成配置已实测）。
+
+### 性能对照（真实测量）
+| 指标 | 基线 | 现在 | 变化 |
+|---|---:|---:|---:|
+| dist 总量 | 1,924,987 B | 1,803,602 B | -6.3% |
+| 首屏 gz6 | ~350 KB | 302,611 B | ≈-13.5% |
+| vendor-vue raw | 167,811 B | 148,264 B | -11.6% |
+| ImportExport chunk | 72,777 B | 21,996 B | -69.8% |
+| 二进制 | 24,860,416 B | 24,879,136 B | +0.1% |
+| 启动 / 空闲 RSS | 0.16s / 32 MB | 0.15s / 32.8 MB | 基本不变 |
+
+### 测试
+通过：npm run build（type-check+build-only）、go vet、go test ./...（含新增负缓存/去重测试）、siteFavicon/sucaiIcons/panel/router race、本地冒烟（登录、getListAll 无 user、图标去重、死站负缓存 6.01s→0.00s、取色、Iconify 搜索、/test 404、gzip/304/404）、CI 多架构构建、Docker Hub latest 更新与摘要核对（digest sha256:f2cf7ba4…，2027-01-02T10:10:30Z）。未执行：Docker 本地构建、ARM 实机、在线图标浏览器实渲染、导入导出浏览器 UI 实操、10000 书签、多用户高压、长稳、GHCR 摘要与 registry 标签级核对（审批超时未重试）。
+
+### 需确认事项（只出方案，未执行）
+1. vendor-naive 分包取舍：去掉 manualChunk 首屏 gz6 约 -56 KB，但 entry 混合发版全量失效；深导入方案改动面大且升级脆弱。
+2. captcha 死代码删除（前后端均未接通，base64Captcha 字体资源可能占二进制数 MB，需构建对比验证）与登录验证码功能去留。
+3. Alpine 3.18/Go 1.21/Node 20 EOL 升级链（先 go-sqlite3，再 Go，再 Alpine 同步，Node/pnpm 单独一轮）。
+4. package-lock.json 删除（与 pnpm 漂移，npm 构建出不同应用）。
+5. 软删除物理清理（回收站需求）、RecordClick 聚合落库（崩溃丢计数）、导入 body 上限、PWA 去留、axios 换 fetch、拼音加载时机、/custom 注入方式、compose healthcheck/runtime 卷/镜像改名、运行时 USER（需权限迁移）、arm64 交叉编译替代 QEMU、workflow paths-ignore 与缓存策略、doc/ 上游 donate/qq 残留清理、MySQL/Redis 双驱动去留、管理员禁用开关。
+
+### 回滚
+每项 SP3-x 独立可回滚：前端项恢复对应文件与 package.json/pnpm-lock 并重建 dist；后端项恢复对应 Go 文件重建静态二进制；Docker/compose 项恢复配置文件。数据无结构变更，旧数据库直接兼容；图标内容寻址新文件与旧文件共存，图片清理可回收未引用旧文件。
