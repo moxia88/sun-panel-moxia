@@ -22,3 +22,18 @@ dist
 package-lock.json
 *.zip
 *.log
+# Nested user-data copies (e.g. backup/uploads, data/database) must not
+# enter the context either. **/database and **/runtime are NOT safe
+# here: they would exclude the Go package service/initialize/database
+# and vendor runtime packages (goccy/go-json/internal/runtime,
+# protobuf/runtime), so database/runtime are only matched one level
+# deep. conf/uploads have no same-named directory anywhere in the
+# source or vendor tree (verified), so ** is safe for those two.
+# No .db/.zip/.log file exists in service/vendor or the build inputs.
+**/*.db
+**/*.zip
+**/*.log
+**/conf
+**/uploads
+*/database
+*/runtime
