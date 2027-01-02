@@ -14,9 +14,20 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// Two pools by payload kind: API JSON is generated per request, so
+// BestSpeed keeps CPU off the NAS; hashed /assets/ files are immutable
+// and re-served for a year, so DefaultCompression's smaller bytes win
+// on every repeat visit (and the level is still cheap for JS/CSS).
 var gzipPool = sync.Pool{
 	New: func() interface{} {
 		w, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+		return w
+	},
+}
+
+var gzipPoolAssets = sync.Pool{
+	New: func() interface{} {
+		w, _ := gzip.NewWriterLevel(io.Discard, gzip.DefaultCompression)
 		return w
 	},
 }
@@ -263,14 +274,18 @@ func Gzip() gin.HandlerFunc {
 				return
 			}
 		}
-		gz := gzipPool.Get().(*gzip.Writer)
+		pool := &gzipPool
+		if strings.HasPrefix(path, "/assets/") {
+			pool = &gzipPoolAssets
+		}
+		gz := pool.Get().(*gzip.Writer)
 		writer := &gzipWriter{ResponseWriter: c.Writer, gz: gz}
 		c.Writer = writer
 		defer func() {
 			if writer.mode == gzipOn {
 				_ = gz.Close()
 			}
-			gzipPool.Put(gz)
+			pool.Put(gz)
 		}()
 		c.Next()
 		writer.finish()
