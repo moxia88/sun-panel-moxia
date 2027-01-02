@@ -5,6 +5,7 @@ package iconColors
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	_ "image/gif"
@@ -18,11 +19,16 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sun-panel/lib/sharedhttp"
 	"time"
 )
 
 // Fetch loads icon bytes from an http(s) URL or a local uploads path.
 func Fetch(src string) ([]byte, error) {
+	return FetchContext(context.Background(), src)
+}
+
+func FetchContext(ctx context.Context, src string) ([]byte, error) {
 	if strings.HasPrefix(src, "/uploads/") || strings.HasPrefix(src, "uploads/") {
 		clean := filepath.Clean("/" + strings.TrimPrefix(src, "/"))
 		if !strings.HasPrefix(clean, "/uploads/") {
@@ -38,8 +44,8 @@ func Fetch(src string) ([]byte, error) {
 	if !strings.HasPrefix(src, "http://") && !strings.HasPrefix(src, "https://") {
 		return nil, fmt.Errorf("unsupported url")
 	}
-	client := &http.Client{Timeout: 12 * time.Second}
-	req, err := http.NewRequest(http.MethodGet, src, nil)
+	client := sharedhttp.Client(12 * time.Second)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)
 	if err != nil {
 		return nil, err
 	}
