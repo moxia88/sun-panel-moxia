@@ -2,7 +2,9 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { NLayout, NLayoutContent, NLayoutSider, NSpace } from 'naive-ui'
 import { useAuthStore } from '@/store'
-import { AppLoader, RoundCardModal, SvgIcon } from '@/components/common'
+import AppLoader from '@/components/common/AppLoader/index.vue'
+import RoundCardModal from '@/components/common/RoundCardModal/index.vue'
+import SvgIcon from '@/components/common/SvgIcon/index.vue'
 import { t } from '@/locales'
 
 interface App {
@@ -100,6 +102,16 @@ function getScreenWidth() {
   return window.innerWidth
 }
 
+let resizeRaf = 0
+function onResize() {
+  if (resizeRaf)
+    return
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = 0
+    handleResize()
+  })
+}
+
 function handleResize() {
   screenWidth.value = getScreenWidth()
   if (screenWidth.value < 640) {
@@ -123,12 +135,14 @@ onMounted(() => {
   if (authStore.userInfo?.role === 1)
     apps.value.push(adminApp)
 
-  window.addEventListener('resize', handleResize)
+  window.addEventListener('resize', onResize)
   handleResize()
 })
 
 onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
+  window.removeEventListener('resize', onResize)
+  if (resizeRaf)
+    cancelAnimationFrame(resizeRaf)
 })
 </script>
 
