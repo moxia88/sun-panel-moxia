@@ -1,6 +1,7 @@
 package sucaiIcons
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"strings"
@@ -13,6 +14,10 @@ import (
 // returns PNG previews from its image CDN. Free Icons8 use requires
 // attribution; the UI notes this.
 func SearchIcons8(keyword string) ([]Icon, error) {
+	return SearchIcons8Context(context.Background(), keyword)
+}
+
+func SearchIcons8Context(ctx context.Context, keyword string) ([]Icon, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return nil, errors.New("keyword is empty")
@@ -20,7 +25,7 @@ func SearchIcons8(keyword string) ([]Icon, error) {
 	if entry, ok := searchCache.get("icons8:"+keyword, 10*time.Minute); ok {
 		return entry.icons, entry.err
 	}
-	doc, err := fetchPage("https://igoutu.cn/icons/set/" + url.PathEscape(keyword))
+	doc, err := fetchPage(ctx, "https://igoutu.cn/icons/set/"+url.PathEscape(keyword))
 	if err != nil {
 		searchCache.put("icons8:"+keyword, cacheEntry{err: err, at: time.Now()})
 		return nil, err
