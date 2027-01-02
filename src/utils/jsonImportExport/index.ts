@@ -1,4 +1,4 @@
-import CryptoJS from 'crypto-js'
+import MD5 from 'crypto-js/md5'
 import { formatDateTime } from '@/utils/cmn'
 
 const VERSION = 2 // 当前配置文件版本（v2 增加 urls 多链接）
@@ -169,7 +169,7 @@ function generateMD5(jsonString: string): string {
     // 将修改后的 JSON 对象转换回字符串
     const modifiedJsonString = JSON.stringify(data)
     // 使用 crypto-js 计算 MD5 值
-    const md5 = CryptoJS.MD5(modifiedJsonString).toString()
+    const md5 = MD5(modifiedJsonString).toString()
     return md5
   }
   catch (error) {
