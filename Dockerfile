@@ -34,7 +34,7 @@ ENV GOFLAGS=-mod=vendor \
 WORKDIR /build
 # Toolchain before source: code changes must not reinstall gcc.
 RUN if [ -n "${ALPINE_MIRROR}" ]; then sed -i "s/dl-cdn.alpinelinux.org/${ALPINE_MIRROR}/g" /etc/apk/repositories; fi \
-    && apk add --no-cache bash gcc musl-dev
+    && apk add --no-cache gcc musl-dev
 COPY ./service .
 RUN --mount=type=cache,id=go-build,target=/root/.cache/go-build \
     --mount=type=cache,id=go-mod,target=/go/pkg/mod \
@@ -53,5 +53,8 @@ RUN if [ -n "${ALPINE_MIRROR}" ]; then sed -i "s/dl-cdn.alpinelinux.org/${ALPINE
 COPY --from=web_image /build/dist /app/web
 COPY --chmod=0755 --from=server_image /build/sun-panel /app/sun-panel
 EXPOSE 3002
-RUN ./sun-panel -config
+# No `RUN ./sun-panel -config`: startup auto-generates conf/conf.ini
+# when it is missing (docker mode in initialize/config.Conf, otherwise
+# ConfigInit), with the same content -config would bake in. With a
+# ./conf volume the baked copy is shadowed by the host dir anyway.
 CMD ["./sun-panel"]
