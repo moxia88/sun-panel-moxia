@@ -24,7 +24,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sun-panel/lib/cmn"
+	"sun-panel/lib/sharedhttp"
 	"sync"
 	"time"
 
@@ -43,7 +43,7 @@ const (
 const browserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 
 func httpClient() *http.Client {
-	return &http.Client{Timeout: 12 * time.Second}
+	return sharedhttp.Client(12 * time.Second)
 }
 
 func IsHTTPURL(rawURL string) bool {
@@ -298,7 +298,7 @@ func probeImage(ctx context.Context, rawURL string) (string, probeState) {
 	}
 	req.Header.Set("User-Agent", browserUserAgent)
 	req.Header.Set("Accept", "image/avif,image/webp,image/png,image/svg+xml,image/*,*/*;q=0.8")
-	client := &http.Client{Timeout: 8 * time.Second}
+	client := sharedhttp.Client(8 * time.Second)
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", probeUnreachable
@@ -418,15 +418,7 @@ func DownloadImageContext(ctx context.Context, rawURL, savePath string, maxSize 
 	}
 
 	ext := extensionForImage(rawURL, contentType)
-	fileName := cmn.Md5(fmt.Sprintf("%s%s", rawURL, time.Now().String())) + ext
-	if err := os.MkdirAll(savePath, 0o755); err != nil {
-		return nil, err
-	}
-	destination := filepath.Join(savePath, fileName)
-	if err := os.WriteFile(destination, body, 0o644); err != nil {
-		return nil, err
-	}
-	return os.Open(destination)
+	return writeContentAddressed(savePath, body, ext)
 }
 
 func extensionForImage(rawURL, contentType string) string {
@@ -526,11 +518,15 @@ func getFaviconURLContext(ctx context.Context, rawURL string) ([]string, error) 
 
 // FetchSiteTitle returns og:title or <title> of a page, plus meta description.
 func FetchSiteTitle(rawURL string) (string, string, error) {
+	return FetchSiteTitleContext(context.Background(), rawURL)
+}
+
+func FetchSiteTitleContext(ctx context.Context, rawURL string) (string, string, error) {
 	parsed, err := NormalizeSiteURL(rawURL)
 	if err != nil {
 		return "", "", err
 	}
-	req, err := http.NewRequest(http.MethodGet, parsed.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
 		return "", "", err
 	}
@@ -587,13 +583,25 @@ func SaveDataURI(dataURI, savePath string, maxSize int64) (*os.File, error) {
 		return nil, errors.New("not an image: text/html")
 	}
 	ext := extensionForImage("", contentType)
-	fileName := cmn.Md5(fmt.Sprintf("%d%s", len(dataURI), time.Now().String())) + ext
+	return writeContentAddressed(savePath, body, ext)
+}
+
+// writeContentAddressed stores body under its SHA-256 hash, so fetching
+// the same icon again lands on the same path (and, via AddFile's
+// same-user/same-Src reuse, the same file record) instead of piling up
+// a fresh copy per fetch. An existing file of the right size is left
+// untouched; the hash name means same name == same content.
+func writeContentAddressed(savePath string, body []byte, ext string) (*os.File, error) {
+	sum := sha256.Sum256(body)
+	fileName := hex.EncodeToString(sum[:]) + ext
 	if err := os.MkdirAll(savePath, 0o755); err != nil {
 		return nil, err
 	}
 	destination := filepath.Join(savePath, fileName)
-	if err := os.WriteFile(destination, body, 0o644); err != nil {
-		return nil, err
+	if info, err := os.Stat(destination); err != nil || info.Size() != int64(len(body)) {
+		if err := os.WriteFile(destination, body, 0o644); err != nil {
+			return nil, err
+		}
 	}
 	return os.Open(destination)
 }
