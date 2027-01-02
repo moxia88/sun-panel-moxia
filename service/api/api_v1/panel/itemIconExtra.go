@@ -3,6 +3,9 @@ package panel
 import (
 	"context"
 	"crypto/tls"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -70,6 +73,99 @@ func acquireOutbound(ctx context.Context) (func(), error) {
 	}
 }
 
+// acquireOutboundRequest is the single-icon-endpoint wrapper: a 30s
+// whole-request deadline plus one outbound slot, so a burst of icon
+// fetches/searches from several users queues on the same bound as the
+// bulk jobs instead of opening unbounded sockets. The caller must
+// defer the returned release (which also cancels the context).
+func acquireOutboundRequest(c *gin.Context) (context.Context, func(), error) {
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 30*time.Second)
+	release, err := acquireOutbound(ctx)
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	return ctx, func() { release(); cancel() }, nil
+}
+
+// iconColorsSem bounds concurrent colour extraction (CPU-bound decode
+// of up to 16MP images) to 2, independent of the outbound bound.
+var iconColorsSem = make(chan struct{}, 2)
+
+func acquireIconColors(ctx context.Context) (func(), error) {
+	select {
+	case iconColorsSem <- struct{}{}:
+		return func() { <-iconColorsSem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// faviconNegCache remembers per-host favicon failures for 60s: a dead
+// or icon-less site otherwise re-runs the whole candidate ladder
+// (page fetch + up to 16 downloads) on every click / fill attempt.
+// Successes are never cached, so a site that gains/changes its icon is
+// picked up on the next fetch. Bounded: expired entries are swept on
+// insert and the map is hard-capped.
+const (
+	faviconNegTTL = 60 * time.Second
+	faviconNegMax = 512
+)
+
+type faviconNegEntry struct {
+	err string
+	exp time.Time
+}
+
+var faviconNeg = struct {
+	sync.Mutex
+	m map[string]faviconNegEntry
+}{m: map[string]faviconNegEntry{}}
+
+func faviconNegLookup(host string) error {
+	if host == "" {
+		return nil
+	}
+	faviconNeg.Lock()
+	defer faviconNeg.Unlock()
+	e, ok := faviconNeg.m[host]
+	if !ok {
+		return nil
+	}
+	if time.Now().After(e.exp) {
+		delete(faviconNeg.m, host)
+		return nil
+	}
+	return errors.New(e.err)
+}
+
+func faviconNegStore(host string, err error) {
+	if host == "" || err == nil {
+		return
+	}
+	faviconNeg.Lock()
+	defer faviconNeg.Unlock()
+	now := time.Now()
+	if len(faviconNeg.m) >= faviconNegMax {
+		for k, e := range faviconNeg.m {
+			if now.After(e.exp) {
+				delete(faviconNeg.m, k)
+			}
+		}
+		for len(faviconNeg.m) >= faviconNegMax {
+			for k := range faviconNeg.m {
+				delete(faviconNeg.m, k)
+				break
+			}
+		}
+	}
+	faviconNeg.m[host] = faviconNegEntry{err: err.Error(), exp: now.Add(faviconNegTTL)}
+}
+
+func errFaviconNegCached(host string, err error) error {
+	return fmt.Errorf("%s (cached failure for %s, retry in up to 60s)", err.Error(), host)
+}
+
 func probeLink(ctx context.Context, client *http.Client, rawURL string) (int, string, error) {
 	for _, method := range []string{http.MethodHead, http.MethodGet} {
 		req, err := http.NewRequestWithContext(ctx, method, rawURL, nil)
@@ -85,6 +181,10 @@ func probeLink(ctx context.Context, client *http.Client, rawURL string) (int, st
 			return 0, "", err
 		}
 		final := resp.Request.URL.String()
+		// Drain a bounded prefix so the connection can be reused
+		// instead of torn down; a full drain of a huge GET body would
+		// defeat the probe.
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
 		resp.Body.Close()
 		// Some servers reject HEAD (405/403/501): retry with GET.
 		if method == http.MethodHead && (resp.StatusCode == 405 || resp.StatusCode == 403 || resp.StatusCode == 501) {
