@@ -99,6 +99,13 @@ func decodeItemIcon(item *models.ItemIcon) {
 	if strings.TrimSpace(item.TagsJson) != "" {
 		_ = json.Unmarshal([]byte(item.TagsJson), &item.Tags)
 	}
+	// Drop the raw JSON copies: they are json:"-" so this changes no
+	// response, but list handlers no longer retain a second copy of
+	// every card's icon/urls/tags for the whole request. Callers that
+	// write back go through normalizeItemIcon, which re-marshals.
+	item.IconJson = ""
+	item.UrlsJson = ""
+	item.TagsJson = ""
 }
 
 func (a *ItemIcon) Edit(c *gin.Context) {
@@ -296,8 +303,19 @@ func (a *ItemIcon) GetSiteFavicon(c *gin.Context) {
 		apiReturn.Error(c, "acquisition failed: "+err.Error())
 		return
 	}
-	candidates, err := siteFavicon.FaviconCandidates(siteURL.String())
+	if negErr := faviconNegLookup(siteURL.Host); negErr != nil {
+		apiReturn.Error(c, "acquisition failed: "+errFaviconNegCached(siteURL.Host, negErr).Error())
+		return
+	}
+	ctx, release, err := acquireOutboundRequest(c)
 	if err != nil {
+		apiReturn.Error(c, "acquisition failed: "+err.Error())
+		return
+	}
+	defer release()
+	candidates, err := siteFavicon.FaviconCandidatesContext(ctx, siteURL.String())
+	if err != nil {
+		faviconNegStore(siteURL.Host, err)
 		apiReturn.Error(c, "acquisition failed: "+err.Error())
 		return
 	}
@@ -312,7 +330,7 @@ func (a *ItemIcon) GetSiteFavicon(c *gin.Context) {
 
 	var lastErr error
 	for _, candidate := range candidates {
-		imgInfo, downloadErr := siteFavicon.DownloadImage(candidate, savePath, 1024*1024)
+		imgInfo, downloadErr := siteFavicon.DownloadImageContext(ctx, candidate, savePath, 1024*1024)
 		if downloadErr != nil {
 			lastErr = downloadErr
 			global.Logger.Debug("favicon candidate failed:", candidate, downloadErr)
@@ -342,9 +360,11 @@ func (a *ItemIcon) GetSiteFavicon(c *gin.Context) {
 		return
 	}
 	if lastErr != nil {
+		faviconNegStore(siteURL.Host, lastErr)
 		apiReturn.Error(c, "acquisition failed: "+lastErr.Error())
 		return
 	}
+	faviconNegStore(siteURL.Host, fmt.Errorf("favicon not found"))
 	apiReturn.Error(c, "acquisition failed: favicon not found")
 }
 
@@ -362,7 +382,13 @@ func (a *ItemIcon) GetSiteFaviconCandidates(c *gin.Context) {
 		apiReturn.Error(c, "acquisition failed: "+err.Error())
 		return
 	}
-	candidates, err := siteFavicon.VerifiedFaviconCandidates(siteURL.String())
+	ctx, release, err := acquireOutboundRequest(c)
+	if err != nil {
+		apiReturn.Error(c, "acquisition failed: "+err.Error())
+		return
+	}
+	defer release()
+	candidates, err := siteFavicon.VerifiedFaviconCandidatesContext(ctx, siteURL.String())
 	if err != nil {
 		apiReturn.Error(c, "acquisition failed: "+err.Error())
 		return
@@ -419,7 +445,13 @@ func (a *ItemIcon) DownloadSiteFavicon(c *gin.Context) {
 	if strings.HasPrefix(req.Url, "data:image/") {
 		imgInfo, err = siteFavicon.SaveDataURI(req.Url, savePath, 1024*1024)
 	} else {
-		imgInfo, err = siteFavicon.DownloadImage(req.Url, savePath, 1024*1024)
+		var ctx context.Context
+		var release func()
+		ctx, release, err = acquireOutboundRequest(c)
+		if err == nil {
+			imgInfo, err = siteFavicon.DownloadImageContext(ctx, req.Url, savePath, 1024*1024)
+			release()
+		}
 	}
 	if err != nil {
 		apiReturn.Error(c, "acquisition failed: "+err.Error())
@@ -447,7 +479,19 @@ func (a *ItemIcon) GetIconColors(c *gin.Context) {
 		apiReturn.ErrorParamFomat(c, err.Error())
 		return
 	}
-	data, err := iconColors.Fetch(req.Url)
+	ctx, release, err := acquireOutboundRequest(c)
+	if err != nil {
+		apiReturn.Error(c, "acquisition failed: "+err.Error())
+		return
+	}
+	defer release()
+	releaseColors, err := acquireIconColors(ctx)
+	if err != nil {
+		apiReturn.Error(c, "acquisition failed: "+err.Error())
+		return
+	}
+	defer releaseColors()
+	data, err := iconColors.FetchContext(ctx, req.Url)
 	if err != nil {
 		apiReturn.Error(c, "acquisition failed: "+err.Error())
 		return
@@ -536,7 +580,13 @@ func (a *ItemIcon) GetSiteTitle(c *gin.Context) {
 		apiReturn.ErrorParamFomat(c, err.Error())
 		return
 	}
-	title, desc, err := siteFavicon.FetchSiteTitle(req.Url)
+	ctx, release, err := acquireOutboundRequest(c)
+	if err != nil {
+		apiReturn.Error(c, "acquisition failed: "+err.Error())
+		return
+	}
+	defer release()
+	title, desc, err := siteFavicon.FetchSiteTitleContext(ctx, req.Url)
 	if err != nil {
 		apiReturn.Error(c, "acquisition failed: "+err.Error())
 		return
@@ -553,7 +603,13 @@ func (a *ItemIcon) SearchSucaiIcons(c *gin.Context) {
 		apiReturn.ErrorParamFomat(c, err.Error())
 		return
 	}
-	icons, err := sucaiIcons.Search(req.Keyword)
+	ctx, release, err := acquireOutboundRequest(c)
+	if err != nil {
+		apiReturn.Error(c, "search failed: "+err.Error())
+		return
+	}
+	defer release()
+	icons, err := sucaiIcons.SearchContext(ctx, req.Keyword)
 	if err != nil {
 		apiReturn.Error(c, "search failed: "+err.Error())
 		return
@@ -571,7 +627,13 @@ func (a *ItemIcon) SaveSucaiIcon(c *gin.Context) {
 		apiReturn.ErrorParamFomat(c, err.Error())
 		return
 	}
-	svg, _, err := sucaiIcons.FetchSVG(req.ID)
+	ctx, release, err := acquireOutboundRequest(c)
+	if err != nil {
+		apiReturn.Error(c, "acquisition failed: "+err.Error())
+		return
+	}
+	defer release()
+	svg, _, err := sucaiIcons.FetchSVGContext(ctx, req.ID)
 	if err != nil {
 		apiReturn.Error(c, "acquisition failed: "+err.Error())
 		return
@@ -607,7 +669,13 @@ func (a *ItemIcon) SearchIcons8Icons(c *gin.Context) {
 		apiReturn.ErrorParamFomat(c, err.Error())
 		return
 	}
-	icons, err := sucaiIcons.SearchIcons8(req.Keyword)
+	ctx, release, err := acquireOutboundRequest(c)
+	if err != nil {
+		apiReturn.Error(c, "search failed: "+err.Error())
+		return
+	}
+	defer release()
+	icons, err := sucaiIcons.SearchIcons8Context(ctx, req.Keyword)
 	if err != nil {
 		apiReturn.Error(c, "search failed: "+err.Error())
 		return
@@ -626,7 +694,13 @@ func (a *ItemIcon) SearchIconifyIcons(c *gin.Context) {
 		apiReturn.ErrorParamFomat(c, err.Error())
 		return
 	}
-	icons, err := sucaiIcons.SearchIconify(req.Keyword)
+	ctx, release, err := acquireOutboundRequest(c)
+	if err != nil {
+		apiReturn.Error(c, err.Error())
+		return
+	}
+	defer release()
+	icons, err := sucaiIcons.SearchIconifyContext(ctx, req.Keyword)
 	if err != nil {
 		apiReturn.Error(c, err.Error())
 		return
@@ -810,8 +884,12 @@ func fetchAndCacheFavicon(ctx context.Context, userID uint, rawURL string) (stri
 	if err != nil {
 		return "", err
 	}
+	if negErr := faviconNegLookup(siteURL.Host); negErr != nil {
+		return "", errFaviconNegCached(siteURL.Host, negErr)
+	}
 	candidates, err := siteFavicon.FaviconCandidatesContext(ctx, siteURL.String())
 	if err != nil {
+		faviconNegStore(siteURL.Host, err)
 		return "", err
 	}
 	configUpload := global.Config.GetValueString("base", "source_path")
@@ -843,7 +921,9 @@ func fetchAndCacheFavicon(ctx context.Context, userID uint, rawURL string) (stri
 		return thirdParty[1], nil
 	}
 	if lastErr != nil {
+		faviconNegStore(siteURL.Host, lastErr)
 		return "", lastErr
 	}
+	faviconNegStore(siteURL.Host, fmt.Errorf("favicon not found"))
 	return "", fmt.Errorf("favicon not found")
 }
