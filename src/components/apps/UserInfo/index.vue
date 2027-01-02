@@ -1,8 +1,12 @@
+<script lang="ts">
+export default { name: 'UserInfo' }
+</script>
+
 <script setup lang="ts">
 import type { FormInst, FormRules } from 'naive-ui'
 import type { UploadFileInfo } from 'naive-ui'
 import { NButton, NCard, NDivider, NForm, NFormItem, NInput, NSelect, NUpload, useDialog, useMessage } from 'naive-ui'
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { avatarColor, avatarInitial } from '@/utils/avatar'
 import { useAppStore, useAuthStore, usePanelState, useUserStore } from '@/store'
 import { languageOptions } from '@/utils/defaultData'
@@ -39,6 +43,16 @@ const updatePasswordModalState = ref({
     confirmPassword: '',
   },
 })
+
+function resetSensitiveState() {
+  updatePasswordModalState.value.show = false
+  updatePasswordModalState.value.loading = false
+  updatePasswordModalState.value.form = { password: '', oldPassword: '', confirmPassword: '' }
+  isEditNickNameStatus.value = false
+  nickName.value = authStore.userInfo?.name || ''
+}
+onDeactivated(resetSensitiveState)
+onBeforeUnmount(resetSensitiveState)
 
 const updatePasswordModalFormRules: FormRules = {
   oldPassword: {

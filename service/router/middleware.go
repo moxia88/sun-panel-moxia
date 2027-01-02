@@ -1,9 +1,12 @@
 package router
 
 import (
+	"bufio"
 	"compress/gzip"
 	"io"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,75 +21,319 @@ var gzipPool = sync.Pool{
 	},
 }
 
+// gzipMinSize is the smallest body worth compressing; smaller responses
+// (most API replies) are sent as-is instead of paying gzip framing.
+const gzipMinSize = 1024
+
+// acceptsGzip parses Accept-Encoding properly: "gzip;q=0" means the
+// client refuses gzip even though the token is present, and "*" counts
+// only when gzip itself is not listed.
+func acceptsGzip(header string) bool {
+	gzipQ, starQ := -1.0, -1.0
+	for _, part := range strings.Split(header, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		name, params, _ := strings.Cut(part, ";")
+		name = strings.ToLower(strings.TrimSpace(name))
+		q := 1.0
+		for _, param := range strings.Split(params, ";") {
+			param = strings.TrimSpace(param)
+			if strings.HasPrefix(strings.ToLower(param), "q=") {
+				if v, err := strconv.ParseFloat(strings.TrimSpace(param[2:]), 64); err == nil {
+					q = v
+				}
+			}
+		}
+		switch name {
+		case "gzip":
+			gzipQ = q
+		case "*":
+			starQ = q
+		}
+	}
+	if gzipQ >= 0 {
+		return gzipQ > 0
+	}
+	return starQ > 0
+}
+
+type gzipMode int
+
+const (
+	gzipUndecided gzipMode = iota
+	gzipRaw
+	gzipOn
+)
+
+// gzipWriter buffers the start of a 200 response until it is large enough
+// to be worth compressing. Non-200 statuses (404, 304, 206, redirects,
+// errors) are forwarded immediately and never compressed, and no status
+// is preset: handlers and http.ServeContent keep full control, so
+// conditional (304) and Range (206) replies survive intact.
 type gzipWriter struct {
 	gin.ResponseWriter
-	gz          *gzip.Writer
-	wroteHeader bool
+	gz            *gzip.Writer
+	status        int // 0 = handler has not chosen one yet
+	mode          gzipMode
+	buf           []byte
+	headerWritten bool
+	bodyBytes     int
+}
+
+func (w *gzipWriter) forwardHeader() {
+	if w.headerWritten {
+		return
+	}
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	w.headerWritten = true
+	w.ResponseWriter.WriteHeader(w.status)
+	w.ResponseWriter.WriteHeaderNow()
+}
+
+func (w *gzipWriter) startRaw() {
+	if w.mode != gzipUndecided {
+		return
+	}
+	w.mode = gzipRaw
+	w.forwardHeader()
+	if len(w.buf) > 0 {
+		_, _ = w.ResponseWriter.Write(w.buf)
+		w.buf = nil
+	}
+}
+
+func (w *gzipWriter) startGzip() {
+	if w.mode != gzipUndecided {
+		return
+	}
+	w.mode = gzipOn
+	header := w.Header()
+	header.Del("Content-Length")
+	header.Set("Content-Encoding", "gzip")
+	if !strings.Contains(header.Get("Vary"), "Accept-Encoding") {
+		header.Add("Vary", "Accept-Encoding")
+	}
+	w.gz.Reset(w.ResponseWriter)
+	w.forwardHeader()
+	if len(w.buf) > 0 {
+		_, _ = w.gz.Write(w.buf)
+		w.buf = nil
+	}
+}
+
+// compressible reports whether the buffered 200 response may be gzipped.
+func (w *gzipWriter) compressible() bool {
+	if w.status != http.StatusOK {
+		return false
+	}
+	header := w.Header()
+	if header.Get("Content-Encoding") != "" || header.Get("ETag") != "" {
+		return false
+	}
+	contentType := strings.ToLower(strings.TrimSpace(strings.Split(header.Get("Content-Type"), ";")[0]))
+	switch {
+	case contentType == "", strings.HasPrefix(contentType, "text/"),
+		contentType == "application/json", contentType == "application/javascript",
+		contentType == "application/xml", contentType == "image/svg+xml":
+		return true
+	default:
+		return false
+	}
 }
 
 func (w *gzipWriter) WriteHeader(code int) {
-	if w.wroteHeader {
+	if w.headerWritten || code <= 0 {
 		return
 	}
-	w.wroteHeader = true
-	w.Header().Del("Content-Length")
-	w.ResponseWriter.WriteHeader(code)
+	w.status = code
+	if code != http.StatusOK {
+		// Only 200 is ever compressed; anything else goes out now so
+		// error/redirect/304 handling (including gin Recovery) works.
+		// A still-buffered partial 200 body is dropped, not sent under
+		// the error status.
+		w.buf = nil
+		w.startRaw()
+	}
 }
 
 func (w *gzipWriter) Write(data []byte) (int, error) {
-	if !w.wroteHeader {
-		w.WriteHeader(http.StatusOK)
+	if w.status == 0 {
+		w.status = http.StatusOK
 	}
-	return w.gz.Write(data)
+	w.bodyBytes += len(data)
+	switch w.mode {
+	case gzipRaw:
+		return w.ResponseWriter.Write(data)
+	case gzipOn:
+		return w.gz.Write(data)
+	default:
+		w.buf = append(w.buf, data...)
+		if len(w.buf) >= gzipMinSize {
+			if w.compressible() {
+				w.startGzip()
+			} else {
+				w.startRaw()
+			}
+		}
+		return len(data), nil
+	}
 }
 
-// Gzip compresses text-like responses (API JSON, JS/CSS/HTML/SVG). Already
-// compressed media (images, fonts, archives) is passed through untouched.
+func (w *gzipWriter) WriteString(s string) (int, error) {
+	return w.Write([]byte(s))
+}
+
+// finish flushes a still-buffered (small) response uncompressed.
+func (w *gzipWriter) finish() {
+	if w.mode == gzipUndecided {
+		w.startRaw()
+	}
+}
+
+func (w *gzipWriter) Flush() {
+	if w.mode == gzipUndecided {
+		if w.status == http.StatusOK && len(w.buf) > 0 && w.compressible() {
+			w.startGzip()
+		} else {
+			w.startRaw()
+		}
+	}
+	if w.mode == gzipOn {
+		_ = w.gz.Flush()
+	}
+	w.ResponseWriter.Flush()
+}
+
+func (w *gzipWriter) WriteHeaderNow() {
+	if w.mode == gzipUndecided {
+		w.startRaw()
+		return
+	}
+	w.forwardHeader()
+}
+
+func (w *gzipWriter) Status() int {
+	if w.status != 0 {
+		return w.status
+	}
+	return w.ResponseWriter.Status()
+}
+
+func (w *gzipWriter) Size() int {
+	if !w.headerWritten && w.bodyBytes == 0 {
+		return -1
+	}
+	return w.bodyBytes
+}
+
+func (w *gzipWriter) Written() bool {
+	return w.headerWritten
+}
+
+func (w *gzipWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return w.ResponseWriter.Hijack()
+}
+
+// Gzip compresses large-enough 200 text-like responses (API JSON,
+// JS/CSS/HTML/SVG). Already compressed media (images, fonts, archives),
+// uploads, Range requests and HEAD are passed through untouched.
 func Gzip() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !strings.Contains(c.GetHeader("Accept-Encoding"), "gzip") ||
-			c.Request.Method == http.MethodHead {
+		if c.Request.Method == http.MethodHead ||
+			c.GetHeader("Range") != "" ||
+			!acceptsGzip(c.GetHeader("Accept-Encoding")) {
 			c.Next()
 			return
 		}
-		path := c.Request.URL.Path
-		if strings.HasPrefix(path, "/uploads/") ||
-			strings.HasSuffix(path, ".png") || strings.HasSuffix(path, ".jpg") ||
-			strings.HasSuffix(path, ".webp") || strings.HasSuffix(path, ".woff2") ||
-			strings.HasSuffix(path, ".woff") || strings.HasSuffix(path, ".ttf") ||
-			strings.HasSuffix(path, ".ico") {
+		path := strings.ToLower(c.Request.URL.Path)
+		if strings.HasPrefix(path, "/uploads/") {
 			c.Next()
 			return
+		}
+		for _, ext := range []string{
+			".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif",
+			".woff2", ".woff", ".ttf", ".ico", ".mp4", ".zip", ".gz",
+		} {
+			if strings.HasSuffix(path, ext) {
+				c.Next()
+				return
+			}
 		}
 		gz := gzipPool.Get().(*gzip.Writer)
-		gz.Reset(c.Writer)
+		writer := &gzipWriter{ResponseWriter: c.Writer, gz: gz}
+		c.Writer = writer
 		defer func() {
-			gz.Close()
+			if writer.mode == gzipOn {
+				_ = gz.Close()
+			}
 			gzipPool.Put(gz)
 		}()
-		// Gin's writer defaults to 404 until WriteHeader is called, and
-		// http.ServeContent relies on the implicit 200 on first Write —
-		// but the gzip writer writes straight to the underlying writer.
-		// Pre-set 200; handlers can still override before writing.
-		c.Writer.WriteHeader(http.StatusOK)
-		c.Header("Content-Encoding", "gzip")
-		c.Header("Vary", "Accept-Encoding")
-		c.Writer = &gzipWriter{ResponseWriter: c.Writer, gz: gz}
 		c.Next()
+		writer.finish()
 	}
 }
 
-// CacheHeaders gives hashed build assets and uniquely named uploads a long
-// immutable cache lifetime; the entry HTML must always be revalidated so a
-// new release is picked up immediately.
+// cacheHeaderWriter applies the long-cache rule at the moment the status
+// is actually written, and only for 200: a 404/304 must not inherit a
+// year-long immutable cache header.
+type cacheHeaderWriter struct {
+	gin.ResponseWriter
+	cacheControl string
+	applied      bool
+}
+
+func (w *cacheHeaderWriter) WriteHeader(code int) {
+	if !w.applied {
+		w.applied = true
+		if code == http.StatusOK && w.cacheControl != "" {
+			w.Header().Set("Cache-Control", w.cacheControl)
+		}
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *cacheHeaderWriter) Write(data []byte) (int, error) {
+	if !w.applied {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(data)
+}
+
+func (w *cacheHeaderWriter) WriteHeaderNow() {
+	if !w.applied {
+		w.WriteHeader(w.ResponseWriter.Status())
+	}
+	w.ResponseWriter.WriteHeaderNow()
+}
+
+func (w *cacheHeaderWriter) Flush() {
+	w.WriteHeaderNow()
+	w.ResponseWriter.Flush()
+}
+
+func (w *cacheHeaderWriter) WriteString(s string) (int, error) {
+	if !w.applied {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.WriteString(s)
+}
+
+// CacheHeaders gives hashed build assets a long immutable cache lifetime
+// and uploads a private one (they are user files, not shared-cache
+// material); the entry HTML must always be revalidated so a new release
+// is picked up immediately. Long cache headers are only sent on 200.
 func CacheHeaders() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		path := c.Request.URL.Path
 		switch {
 		case strings.HasPrefix(path, "/assets/"):
-			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+			c.Writer = &cacheHeaderWriter{ResponseWriter: c.Writer, cacheControl: "public, max-age=31536000, immutable"}
 		case strings.HasPrefix(path, "/uploads/"):
-			c.Header("Cache-Control", "public, max-age=2592000")
+			c.Writer = &cacheHeaderWriter{ResponseWriter: c.Writer, cacheControl: "private, max-age=2592000"}
 		case path == "/" || strings.HasSuffix(path, ".html"):
 			c.Header("Cache-Control", "no-cache")
 		}

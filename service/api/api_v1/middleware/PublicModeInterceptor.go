@@ -21,6 +21,17 @@ var publicUserCache struct {
 	expires time.Time
 }
 
+// InvalidatePublicUserCache drops the cached public (guest) user. Call it
+// whenever a user is edited or deleted, or the public-visit user setting
+// changes, so guests never keep seeing a stale/disabled/deleted account.
+func InvalidatePublicUserCache() {
+	publicUserCache.Lock()
+	publicUserCache.userID = 0
+	publicUserCache.user = models.User{}
+	publicUserCache.expires = time.Time{}
+	publicUserCache.Unlock()
+}
+
 // 公开访问模式（访客模式）
 // [有token将自动登录，无token/过期将使用公开账号，不可以与LoginInterceptor一起使用]
 func PublicModeInterceptor(c *gin.Context) {
@@ -42,12 +53,13 @@ func PublicModeInterceptor(c *gin.Context) {
 	if err := global.SystemSetting.GetValueByInterface(systemSetting.PANEL_PUBLIC_USER_ID, &userId); err == nil && userId != nil {
 		userInfo := models.User{}
 		publicUserCache.Lock()
-		if publicUserCache.userID == *userId && time.Now().Before(publicUserCache.expires) {
+		if publicUserCache.userID == *userId && publicUserCache.user.Status == 1 && time.Now().Before(publicUserCache.expires) {
 			userInfo = publicUserCache.user
 			publicUserCache.Unlock()
 		} else {
 			publicUserCache.Unlock()
-			if err := global.Db.First(&userInfo, "id=?", userId).Error; err != nil {
+			// Only an enabled account may serve as the public user.
+			if err := global.Db.First(&userInfo, "id=? AND status=1", userId).Error; err != nil {
 				apiReturn.ErrorCode(c, 1001, global.Lang.Get("login.err_token_expire"), nil)
 				c.Abort()
 				return

@@ -5,8 +5,8 @@ import (
 	"os"
 	"path"
 	"strconv"
-	"strings"
 	"sun-panel/lib/cmn"
+	"sun-panel/lib/lowresource"
 	"sun-panel/models"
 	"time"
 
@@ -88,16 +88,19 @@ func (d *SQLiteConfig) Connect() (db *gorm.DB, err error) {
 		// (a power loss can drop the last transactions but cannot corrupt
 		// the database). busy_timeout turns lock contention into a short
 		// wait instead of "database is locked" errors.
-		low := strings.ToLower(os.Getenv("SUN_PANEL_LOW_RESOURCE_MODE"))
-		cacheKB, maxOpen := -8000, 4
-		if low == "true" || low == "1" || low == "yes" {
-			cacheKB, maxOpen = -2000, 2
+		// cache_size is in KiB when negative: -4000 = 4MiB page cache
+		// (low-resource: -1000 = 1MiB). No _txlock=immediate: read
+		// transactions must not grab the write lock up front.
+		cacheKB, maxOpen := -4000, 4
+		if lowresource.Enabled() {
+			cacheKB, maxOpen = -1000, 2
 		}
 		dsn := filePath + "?_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=5000" +
-			"&_cache_size=" + strconv.Itoa(cacheKB) + "&_txlock=immediate"
+			"&_cache_size=" + strconv.Itoa(cacheKB)
+		// PrepareStmt stays off: its statement cache is unbounded and
+		// the SQLite benefit is dubious.
 		db, err = gorm.Open(sqlite.Open(dsn), &gorm.Config{
 			Logger:                 GetLogger(),
-			PrepareStmt:            true,
 			SkipDefaultTransaction: true,
 			NamingStrategy: schema.NamingStrategy{
 				SingularTable: true,
@@ -106,7 +109,7 @@ func (d *SQLiteConfig) Connect() (db *gorm.DB, err error) {
 		if err == nil {
 			if sqlDb, e := db.DB(); e == nil {
 				sqlDb.SetMaxOpenConns(maxOpen)
-				sqlDb.SetMaxIdleConns(2)
+				sqlDb.SetMaxIdleConns(1)
 				sqlDb.SetConnMaxLifetime(0)
 			}
 		}

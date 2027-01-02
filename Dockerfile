@@ -16,12 +16,11 @@ WORKDIR /build
 COPY ./package.json ./pnpm-lock.yaml ./.npmrc /build/
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --registry=${NPM_REGISTRY}
-# Only what the frontend build reads: backend/doc changes no longer
-# invalidate this layer.
-COPY ./index.html ./vite.config.ts ./tsconfig.json ./tailwind.config.js \
-     ./postcss.config.js ./.env ./add-frontend-version.js /build/
-COPY ./src /build/src
-COPY ./public /build/public
+# Whole context (minus .dockerignore exclusions): a selective COPY list
+# silently broke whenever the frontend gained a new config/input file.
+# .dockerignore keeps node_modules, user data and dotfiles out, with
+# .env/.npmrc explicitly exempted because the build reads them.
+COPY . /build/
 RUN pnpm run build
 
 # Build backend. Alpine 3.19+ breaks the old go-sqlite3 version used here.
@@ -48,7 +47,9 @@ ARG ALPINE_MIRROR=mirrors.aliyun.com
 WORKDIR /app
 # Runtime packages before the app layers so code changes do not reinstall.
 RUN if [ -n "${ALPINE_MIRROR}" ]; then sed -i "s/dl-cdn.alpinelinux.org/${ALPINE_MIRROR}/g" /etc/apk/repositories; fi \
-    && apk add --no-cache bash ca-certificates tzdata
+    && apk add --no-cache ca-certificates
+# No bash (CMD is exec-form) and no tzdata package: the binary embeds
+# time/tzdata, so TZ still works.
 COPY --from=web_image /build/dist /app/web
 COPY --chmod=0755 --from=server_image /build/sun-panel /app/sun-panel
 EXPOSE 3002

@@ -41,7 +41,7 @@
 ## 二、本次实际修改
 
 ### 后端
-- SQLite：WAL + synchronous=NORMAL（断电可丢最近事务、不损坏库；未用 OFF）+ busy_timeout=5000 + cache_size + txlock=immediate；连接池上限 4（低资源 2）；GORM PrepareStmt + SkipDefaultTransaction。
+- SQLite：WAL + synchronous=NORMAL（断电可丢最近事务、不损坏库；未用 OFF）+ busy_timeout=5000 + cache_size=-4000（每连接 4MiB，低资源 -1000/1MiB）；连接池上限 4（低资源 2）、MaxIdleConns=1；GORM SkipDefaultTransaction。（第二轮复查后：PrepareStmt 与 txlock=immediate 已回退，见第十节）
 - 复合索引（AutoMigrate 自动创建，可重复执行）：item_icon(user_id, item_icon_group_id, sort)、item_icon_group(user_id, sort)、file(user_id)、user(token)、module_config(user_id, name)、system_setting(config_name)。均为普通索引，未加唯一约束，避免存量重复行导致迁移失败。
 - 新增聚合接口 `POST /panel/itemIcon/getListAll`（旧 getListByGroupId 保留，扩展兼容）；前端首页改为分组+全部书签 2 请求，带序号防竞态。
 - 分组列表去读事务；默认组只归拢无分组图标。
@@ -51,7 +51,7 @@
 - 取色：本地读入限 2MB、解码前像素上限（4096 边长/16MP）、ICO 尺寸上限 1024。
 - 图片清理引用集合查表（线性）；文件列表去掉重复 Count；SaveSort 单条 CASE 批量更新；图标补全更新收进单事务；批量导入 CreateInBatches(200)+单事务、响应只回数量；上传限单文件 20MB、总 32/64MB、临时文件 RemoveAll。
 - 静态资源：gzip 中间件（文本类，BestSpeed，sync.Pool；图片/字体/上传不压）、/assets immutable 一年、/uploads 30 天、index no-cache；日志只记 API；HTTP Server ReadHeader/Idle 超时。自写静态 handler 修复 gin Static 预设 404 与 gzip 叠加的状态码问题。
-- 日志轮转 5MB×3；validator 单例。
+- 日志轮转 5MB/文件、当前+3 备份共 4 份；validator 单例。
 
 ### 前端
 - 删除未使用的 Result 组件及 markdown-it/KaTeX/highlight.js 依赖与全局 CSS；moment 改原生格式化并移除依赖；删除无人使用的加密存储路径；拼音库懒加载（首次聚焦搜索框才下载，加载前子串匹配兜底）；EditItem/AppStarter/NotePanel 异步组件。
@@ -71,7 +71,7 @@
 
 ### 低资源模式
 `SUN_PANEL_LOW_RESOURCE_MODE=true`（默认关，compose environment 里加一行，重启生效，随时去掉恢复）：
-- SQLite 页缓存 8MB→2MB、连接池 4→2；
+- SQLite 页缓存每连接 4MiB→1MiB、连接池 4→2（空闲 RSS 开/关实测无差异，约 33MB，省的是峰值与缓存上限）；
 - 图标补全并发 8→4、链接体检 16→8；
 - 图标搜索缓存 128→32 条。
 不删任何功能。低配 NAS/软路由推荐开启；普通服务器保持默认。
@@ -86,7 +86,7 @@
 | 分组列表 avg | 1.6ms | 1.1ms |
 | 写事务 recordClick×200 | 251ms | 183ms |
 | 前端 dist 总体积 | 3.7MB（127 文件） | 2.1MB（67 文件） |
-| 首页首屏 JS | 入口 589KB+首页 1040KB（gzip 约 549KB） | vendor-vue 168KB+vendor-naive 774KB+首页约 117KB（gzip 约 307KB，拼音 314KB 懒加载不计入首屏） |
+| 首页首屏 JS | 入口 589KB+首页 1040KB（gzip 约 549KB） | vendor-vue 168KB+vendor-naive 774KB+首页约 117KB（gzip 约 307KB，拼音约 228KB 懒加载不计入首屏） |
 | 静态资源缓存 | 无 | /assets immutable 一年，二次打开不回源 |
 | 空闲 RSS | 约 33MB | 约 33MB（启动后）；1000 卡加载后约 50MB |
 | 查询计划 | deleted_at 索引+临时 B 树 | 复合索引 user_id+group_id |
@@ -127,12 +127,12 @@ services:
 
 ## 七、未完成 / 潜在风险
 - 软删除记录只增不减：改物理删除不可恢复，需 moxia 确认无回收站需求后再做。
-- 图标 probe 字节复用、host 级正/负缓存、总超时+context 透传：本次未做（已有候选上限与并发限制）。
+- 图标 probe 字节复用、host 级正/负缓存：未做。总超时+context 透传已在第二轮复查补上（链接体检 2 分钟、图标补全 5 分钟）。
 - 虚拟列表未引入：content-visibility 已覆盖千级；万级书签建议再评估。
-- ARM64 为 QEMU 模拟构建，构建慢；实机未测。CI 失败时会回退仅 AMD64 并报告。
+- ARM64 为 QEMU 模拟构建，构建慢；实机未测。CI 任一架构构建失败则整次不发布，latest 停留在旧版（无自动降级）。
 - synchronous=NORMAL + WAL：断电可能丢最近几秒事务（点击计数/笔记自动保存），不损坏库；介意可在报告后要求改回 FULL。
 - KeepAlive 缓存设置页状态：外部数据变化后切回可能看到旧扫描结果，手动刷新即可。
-- 拼音首次搜索需下载 314KB（gzip 144KB）字典，加载完成前拼音匹配暂不可用（子串匹配正常）。
+- 拼音首次搜索需下载约 228KB 字典，加载完成前拼音匹配暂不可用（子串匹配正常），加载完成后当前搜索自动刷新（第二轮复查修复）。
 
 ## 八、回滚
 - 镜像回滚：compose 把 `latest` 换成旧提交 SHA 标签（Docker Hub/GHCR 均保留），`docker compose pull && docker compose up -d`。
@@ -144,3 +144,49 @@ services:
 2. 图标链路 probe 字节复用与 host 缓存、接口总超时。
 3. 万级书签时分组虚拟化；笔记列表摘要化、文件列表分页。
 4. CI 冒烟测试（启动容器验 3002）与 sha 标签保留策略。
+
+## 十、第二轮独立复查（2027-01-02）
+
+不默认首轮修改正确，按后端并发/缓存/DB、前端、Docker/配置三路独立审查（git diff + 源码 + 实测），发现并修复以下问题：
+
+### 高
+1. **会话吊销失效**：改密/管理员重置/降权/删除后旧会话仍可用（token 缓存 30 分钟 + session 表回落不校验）。修复：改密/编辑/删除时吊销持久化会话并清两级缓存，管理员编辑按 ID 查旧用户，缓存命中校验 Status。实测降权/改名/删除/改密后旧会话均返回 1001。
+2. **gzip 破坏状态码**：404/405 变 200 空 gzip、304 变 200 垃圾字节、Range 语义错误、gzip;q=0 仍压缩。修复：缓冲 writer 仅 200 且 ≥1KB 文本类才压缩，跳过 Range/HEAD，正确解析 q 值；长缓存只给 200，uploads 改 private。
+3. **图片清理误删**：文件名正则大小写敏感且不含空格/中文，被引用的 `ABC123.PNG`、`my icon.png` 被删。修复：Aho-Corasick 大小写不敏感子串匹配（含 URL 编码变体），宁留勿删，加单元测试。
+
+### 中
+4. validator 单例并发 race + 翻译注册无界泄漏 → init 注册一次复用，32 并发 race 测试通过。
+5. 日志轮转 writer 无锁 race → 加 mutex + zapcore.Lock，Rename 错误处理。
+6. 公开用户缓存删除/禁用后访客仍可访问 60 秒 → 查询加 status=1，用户变更时失效缓存。
+7. 404 也发一年 immutable 缓存 → 只对 200 发长缓存。
+8. AutoMigrate 失败被吞、带病启动、写操作假报成功 → 迁移失败拒绝启动；recordClick/图标补全查 Commit/RowsAffected 错误。
+9. 图标搜索缓存是 FIFO 不是 LRU、空结果缓存 10 分钟放大上游故障 → 真 LRU，空结果不缓存，部分失败只缓存 60 秒。
+10. 出站请求无总超时/context、候选数上限未覆盖所有路径 → 链接体检 2 分钟/图标补全 5 分钟总超时并透传 context，全局信号量 32，候选总上限 16。
+11. PrepareStmt 语句缓存无界、cache_size 按连接倍增、txlock 让读事务拿写锁 → 回退 PrepareStmt 与 txlock，cache_size 改每连接 4MiB（低资源 1MiB），MaxIdleConns=1。
+12. 前端 moduleConfig 缓存无用户维度，token 过期换账号会串配置甚至写回他人监控列表 → key 带 token、只缓存成功、保存后失效、返回深拷贝。
+13. 拼音字典加载完成后搜索结果不刷新 → 响应式版本号触发重算，实测加载完自动出现结果。
+14. 异步组件挂载即下载（报告“首次打开才下载”不成立）→ v-if 首次打开才挂载，加载失败有重试（整页刷新取新 chunk）。
+15. content-visibility 固定估高 320px 与真实高度偏差大、滚动/拖拽跳动 → 按图标数与样式动态估高，拖拽期间禁用。
+16. 聚合加载失败清空书签、刷新丢搜索状态 → 失败保留旧数据并报错，刷新后重新过滤。
+17. workflow_dispatch 可从任意分支覆盖 latest、cancel-in-progress 可能双仓不一致 → latest 仅 main，改串行排队。
+18. 低资源模式三处重复解析不一致、非法值静默失效、无启动日志 → 单一解析（true/1/yes/on），非法值警告，启动打印 ON/OFF。实测并发 16→8 生效；空闲 RSS 开/关无差异（约 33MB）。
+
+### 低
+19. AppLoader 失败组件永久缓存、loading 竞态；KeepAlive 残留密码表单/多选状态（UserInfo/UploadFileManager 排除）；Style 防抖关标签丢保存（本地即时写+keepalive flush）；时钟 hideSecond 切换不重排；监控闩锁挂死（15 秒复位）；移动端账户卡片遮挡 Logo/时钟（小屏只显示头像）；常用分组编辑把域名写进描述（独立字段）；SaveSort 重复 id 取最后；UploadFiles 加图片白名单；监控 disk 缓存上限 64；Dockerfile 前端恢复 COPY .（选择性清单有静默漏文件风险）；运行时删 bash/tzdata；offline compose 声明 platform amd64；compose 加低资源模式注释示例。
+
+### 回退的过度优化
+PrepareStmt、txlock=immediate、前端选择性 COPY 清单、公开用户/token 缓存的授权滞后（保留缓存但补失效与 Status 校验）。
+
+### 复查验证（实测）
+- go vet、go test ./... 通过；base/system/panel/cmn/sucaiIcons/siteFavicon/lowresource/router race 通过。
+- 后端冒烟 37/37：会话吊销、gzip 状态码/304/Range/q=0、图片清理不误删、低资源 ON/OFF/非法值日志。
+- 前端 type-check + 生产构建通过；Playwright mock 实测 17/17：三 chunk 懒挂载、拼音加载后自动刷新、moduleConfig 不串、移动端 390px、搜索状态保持。
+- 旧库兼容：删索引/列并切回 delete journal 的旧库连启两次正常，索引/列自动补齐（首轮复查实测）。
+- 扩展兼容：逐个核对 Chrome/Firefox 扩展调用的接口，addMultiple 响应改 {count} 不影响扩展，旧接口保留。
+- 未执行：Docker 本地构建（无 Docker，靠 CI）、ARM64 实机、10000 书签、多用户高压、长时间运行、GHCR 摘要匿名复核（审批超时）。
+
+### 剩余风险
+- 管理员无“禁用用户”前端开关（后端 Status 校验与吊销已就绪，编辑接口不含 Status 字段以免误禁用）。
+- Alpine 3.18 / Go 1.21 已 EOL，根源是 go-sqlite3 版本旧，长期需升级依赖后跟随新 Alpine。
+- package-lock.json 已与 package.json 脱节（项目用 pnpm），npm ci 会报错，建议后续删除或标注。
+- WAL+NORMAL 断电丢最近事务、软删除不清理、万级书签虚拟列表等同第七节。

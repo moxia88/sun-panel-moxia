@@ -2,6 +2,7 @@ package siteFavicon
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -28,6 +29,15 @@ import (
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
+)
+
+// Candidate caps apply on every path that builds a candidate list: a
+// page declaring dozens of icons must not turn one lookup into dozens
+// of downloads. Declared icons are capped first so the /favicon.ico and
+// third-party fallbacks always fit in the total.
+const (
+	maxFaviconCandidates = 16
+	maxDeclaredIcons     = 11
 )
 
 const browserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
@@ -100,6 +110,10 @@ func ThirdPartyFaviconURLs(host string) []string {
 // icons declared by the page itself, then /favicon.ico, then third-party
 // fallbacks for public hosts. A failure to fetch/parse the page is not fatal.
 func FaviconCandidates(rawURL string) ([]string, error) {
+	return FaviconCandidatesContext(context.Background(), rawURL)
+}
+
+func FaviconCandidatesContext(ctx context.Context, rawURL string) ([]string, error) {
 	siteURL, err := NormalizeSiteURL(rawURL)
 	if err != nil {
 		return nil, err
@@ -123,14 +137,20 @@ func FaviconCandidates(rawURL string) ([]string, error) {
 		}
 	}
 
-	if declared, declaredErr := getFaviconURL(siteURL.String()); declaredErr == nil {
+	if declared, declaredErr := getFaviconURLContext(ctx, siteURL.String()); declaredErr == nil {
 		for _, candidate := range declared {
+			if len(candidates) >= maxDeclaredIcons {
+				break
+			}
 			add(candidate)
 		}
 	}
 	add(siteURL.Scheme + "://" + siteURL.Host + "/favicon.ico")
 	for _, candidate := range ThirdPartyFaviconURLs(siteURL.Hostname()) {
 		add(candidate)
+	}
+	if len(candidates) > maxFaviconCandidates {
+		candidates = candidates[:maxFaviconCandidates]
 	}
 	if len(candidates) == 0 {
 		return nil, errors.New("favicon not found")
@@ -148,7 +168,11 @@ func FaviconCandidates(rawURL string) ([]string, error) {
 // while the user's browser can load it) is kept as a fallback, and the
 // picker hides it only if the browser also fails to load the preview.
 func VerifiedFaviconCandidates(rawURL string) ([]string, error) {
-	candidates, err := FaviconCandidates(rawURL)
+	return VerifiedFaviconCandidatesContext(context.Background(), rawURL)
+}
+
+func VerifiedFaviconCandidatesContext(ctx context.Context, rawURL string) ([]string, error) {
+	candidates, err := FaviconCandidatesContext(ctx, rawURL)
 	if err != nil {
 		return nil, err
 	}
@@ -162,14 +186,14 @@ func VerifiedFaviconCandidates(rawURL string) ([]string, error) {
 		}
 	}
 
-	siteResults := probeAll(siteCandidates)
+	siteResults := probeAll(ctx, siteCandidates)
 	siteOK := collectCandidates(siteCandidates, siteResults, true)
 	if len(siteOK) > 0 {
 		// The site itself provided icons; third parties are not called.
 		return siteOK, nil
 	}
 
-	thirdPartyResults := probeAll(thirdPartyCandidates)
+	thirdPartyResults := probeAll(ctx, thirdPartyCandidates)
 	thirdParty := collectCandidates(thirdPartyCandidates, thirdPartyResults, false)
 	if len(thirdParty) > 0 {
 		// Site icons could not be obtained; fall back to third parties,
@@ -200,7 +224,7 @@ type probeResult struct {
 	state probeState
 }
 
-func probeAll(candidates []string) []probeResult {
+func probeAll(ctx context.Context, candidates []string) []probeResult {
 	// A page can declare dozens of icon links; probing all of them is
 	// wasted bandwidth. The first entries are the largest/best ones.
 	if len(candidates) > 12 {
@@ -213,9 +237,14 @@ func probeAll(candidates []string) []probeResult {
 		wg.Add(1)
 		go func(index int, candidateURL string) {
 			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			hash, state := probeImage(candidateURL)
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				results[index] = probeResult{state: probeDrop}
+				return
+			}
+			hash, state := probeImage(ctx, candidateURL)
 			results[index] = probeResult{hash: hash, state: state}
 		}(i, candidate)
 	}
@@ -262,8 +291,8 @@ func isPlaceholderImage(body []byte) bool {
 	return err == nil && cfg.Width <= 1 && cfg.Height <= 1
 }
 
-func probeImage(rawURL string) (string, probeState) {
-	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+func probeImage(ctx context.Context, rawURL string) (string, probeState) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return "", probeDrop
 	}
@@ -317,12 +346,20 @@ func GetOneFaviconURLAndUpload(rawURL string) (string, bool) {
 // It deliberately does not HEAD first: many favicon endpoints reject HEAD or
 // omit Content-Length, which made the original implementation fail early.
 func DownloadImage(rawURL, savePath string, maxSize int64) (*os.File, error) {
+	return DownloadImageContext(context.Background(), rawURL, savePath, maxSize)
+}
+
+func DownloadImageContext(ctx context.Context, rawURL, savePath string, maxSize int64) (*os.File, error) {
 	var resp *http.Response
 	for attempt := 0; attempt < 3; attempt++ {
 		if attempt > 0 {
-			time.Sleep(time.Duration(attempt*2) * time.Second)
+			select {
+			case <-time.After(time.Duration(attempt*2) * time.Second):
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
 		}
-		req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -425,8 +462,8 @@ type declaredIcon struct {
 
 // getFaviconURL reads <link rel="...icon..."> declarations and prefers
 // larger / apple-touch icons over a tiny default favicon.
-func getFaviconURL(rawURL string) ([]string, error) {
-	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+func getFaviconURLContext(ctx context.Context, rawURL string) ([]string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
 	}

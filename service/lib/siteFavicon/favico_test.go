@@ -86,3 +86,37 @@ func TestVerifiedFaviconCandidatesDropBrokenAndDuplicates(t *testing.T) {
 		t.Fatalf("expected only the working declared icon, got %v", verified)
 	}
 }
+
+func TestFaviconCandidatesCapped(t *testing.T) {
+	var head strings.Builder
+	head.WriteString("<html><head>")
+	for i := 0; i < 40; i++ {
+		head.WriteString(`<link rel="icon" href="/icon`)
+		head.WriteString(strings.Repeat("x", i+1))
+		head.WriteString(`.png">`)
+	}
+	head.WriteString("</head></html>")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		_, _ = w.Write([]byte(head.String()))
+	}))
+	defer server.Close()
+
+	candidates, err := FaviconCandidates(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(candidates) > maxFaviconCandidates {
+		t.Fatalf("candidates not capped: %d > %d", len(candidates), maxFaviconCandidates)
+	}
+	// /favicon.ico fallback must survive the cap.
+	found := false
+	for _, c := range candidates {
+		if strings.HasSuffix(c, "/favicon.ico") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("/favicon.ico missing from capped candidates: %v", candidates)
+	}
+}

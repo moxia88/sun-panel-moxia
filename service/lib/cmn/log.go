@@ -6,6 +6,8 @@ import (
 	"log"
 	"os"
 	"path"
+	"strconv"
+	"sync"
 	"time"
 
 	"github.com/fatih/color"
@@ -231,14 +233,21 @@ func getEncoder() zapcore.Encoder {
 	return zapcore.NewConsoleEncoder(logConf)
 }
 
-// rotatingWriter caps the run log at maxSize per file and keeps a few
-// generations, so a long-running container cannot fill the disk with logs.
+// rotatingWriter caps the run log at maxSize per file and keeps `keep`
+// rotated backups next to the current file (keep=3 => running.log plus
+// running.log.1/.2/.3, four files total), so a long-running container
+// cannot fill the disk with logs. Writes are serialized with a mutex:
+// zap may call Write/Sync from many goroutines at once.
 type rotatingWriter struct {
+	mu       sync.Mutex
 	fileName string
 	maxSize  int64
 	keep     int
 	file     *os.File
 	size     int64
+	// rotateFailed stops retrying a rotation that already failed once;
+	// appending in place beats spamming stderr on every write.
+	rotateFailed bool
 }
 
 func (w *rotatingWriter) open() error {
@@ -253,19 +262,35 @@ func (w *rotatingWriter) open() error {
 	return nil
 }
 
+func (w *rotatingWriter) rotate() {
+	w.file.Close()
+	w.file = nil
+	for i := w.keep - 1; i >= 1; i-- {
+		src := w.fileName + "." + strconv.Itoa(i)
+		dst := w.fileName + "." + strconv.Itoa(i+1)
+		if err := os.Rename(src, dst); err != nil && !os.IsNotExist(err) {
+			fmt.Fprintf(os.Stderr, "log rotate: rename %s -> %s: %v\n", src, dst, err)
+		}
+	}
+	if err := os.Rename(w.fileName, w.fileName+".1"); err != nil {
+		// Rotation failed (e.g. permissions): keep appending to the
+		// current file rather than losing log output or crashing.
+		fmt.Fprintf(os.Stderr, "log rotate: rename %s: %v (continuing in place)\n", w.fileName, err)
+		w.rotateFailed = true
+	}
+	w.size = 0
+}
+
 func (w *rotatingWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.file == nil {
 		if err := w.open(); err != nil {
 			return 0, err
 		}
 	}
-	if w.size+int64(len(p)) > w.maxSize {
-		w.file.Close()
-		for i := w.keep - 1; i >= 1; i-- {
-			os.Rename(w.fileName+"."+string(rune('0'+i)), w.fileName+"."+string(rune('0'+i+1)))
-		}
-		os.Rename(w.fileName, w.fileName+".1")
-		w.size = 0
+	if !w.rotateFailed && w.size > 0 && w.size+int64(len(p)) > w.maxSize {
+		w.rotate()
 		if err := w.open(); err != nil {
 			return 0, err
 		}
@@ -276,6 +301,8 @@ func (w *rotatingWriter) Write(p []byte) (int, error) {
 }
 
 func (w *rotatingWriter) Sync() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.file == nil {
 		return nil
 	}
@@ -283,9 +310,10 @@ func (w *rotatingWriter) Sync() error {
 }
 
 func getLogWriter(fileName string) zapcore.WriteSyncer {
+	// 5MB per file, current + 3 backups.
 	w := &rotatingWriter{fileName: fileName, maxSize: 5 << 20, keep: 3}
 	if err := w.open(); err != nil {
 		log.Panic("failed to create log file", fileName)
 	}
-	return zapcore.AddSync(w)
+	return zapcore.Lock(zapcore.AddSync(w))
 }

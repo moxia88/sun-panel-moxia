@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '@/locales'
 
 const props = defineProps<{
@@ -75,6 +75,14 @@ function onVisibility() {
     updateClock()
   schedule()
 }
+
+// Toggling seconds in Style must take effect immediately: without
+// re-scheduling, hiding seconds kept the 1s timer (and showing them
+// waited for the next minute boundary).
+watch(() => props.hideSecond, () => {
+  updateClock()
+  schedule()
+})
 
 onMounted(() => {
   updateClock()

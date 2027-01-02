@@ -67,6 +67,15 @@ func (c *GoCacheStruct[T]) Delete(k string) {
 	c.gocahce.Delete(k)
 }
 
+// DeleteWhere removes every entry whose value matches.
+func (c *GoCacheStruct[T]) DeleteWhere(match func(k string, v T) bool) {
+	for k, item := range c.gocahce.Items() {
+		if value, ok := item.Object.(GoCacheValue[T]); ok && match(k, value.Value) {
+			c.gocahce.Delete(k)
+		}
+	}
+}
+
 // Add() 加入缓存
 func (c *GoCacheStruct[T]) Add(k string, v T, d time.Duration) {
 	c.gocahce.Add(k, GoCacheValue[T]{Value: v}, d)

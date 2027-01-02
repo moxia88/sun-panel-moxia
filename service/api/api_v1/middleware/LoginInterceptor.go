@@ -14,7 +14,12 @@ import (
 func resolveSessionUser(cToken string) (models.User, bool) {
 	if token, ok := global.CUserToken.Get(cToken); ok && token != "" {
 		if userInfo, success := global.UserToken.Get(token); success {
-			return userInfo, true
+			if userInfo.ID != 0 && userInfo.Status == 1 {
+				return userInfo, true
+			}
+			// Cached copy is disabled/invalid: evict it and fall through
+			// to the database checks below instead of trusting the cache.
+			global.UserToken.Delete(token)
 		}
 		mUser := models.User{}
 		if info, err := mUser.GetUserInfoByToken(token); err == nil && info.ID != 0 && info.Status == 1 {

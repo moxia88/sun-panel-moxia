@@ -78,7 +78,13 @@ func SearchIconify(keyword string) ([]Icon, error) {
 			result = append(result, icon)
 		}
 	}
-	searchCache.put("iconify:"+keyword, cacheEntry{icons: result, at: time.Now()})
+	// Partial success (some previews failed, e.g. rate limited) gets
+	// only the short cache TTL; empty results are not cached at all.
+	searchCache.put("iconify:"+keyword, cacheEntry{
+		icons:   result,
+		partial: len(result) < len(names),
+		at:      time.Now(),
+	})
 	return result, nil
 }
 

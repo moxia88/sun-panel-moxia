@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { UploadFileInfo } from 'naive-ui'
 import { NButton, NCard, NColorPicker, NGrid, NGridItem, NInput, NInputGroup, NPopconfirm, NSelect, NSlider, NSwitch, NUpload, NUploadDragger, useMessage } from 'naive-ui'
 import { useAuthStore, usePanelState } from '@/store'
@@ -53,24 +53,72 @@ const maxWidthUnitOption = [
   },
 ]
 
-// Trailing debounce: dragging a slider used to save + toast every second.
+// Local state is written immediately on every change; only the cloud
+// upload is debounced (dragging a slider used to save + toast every
+// second). Closing the tab inside the debounce window used to lose the
+// change, so beforeunload / tab-hide flushes the pending upload with a
+// keepalive fetch that survives unload.
 // Watching through a getter keeps working after the config object is
 // replaced (cloud refresh / reset).
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+let cloudPending = false
 function flushSave() {
   if (saveTimer) {
     clearTimeout(saveTimer)
     saveTimer = null
+  }
+  if (cloudPending) {
+    cloudPending = false
     panelState.recordState()
     uploadCloud()
   }
 }
+function flushSaveKeepalive() {
+  panelState.recordState()
+  if (!cloudPending)
+    return
+  cloudPending = false
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+  }
+  try {
+    fetch(`${import.meta.env.VITE_GLOB_API_URL}/panel/userConfig/set`, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        'token': authStore.token || '',
+        'Authorization': authStore.token ? `Bearer ${authStore.token}` : '',
+      },
+      body: JSON.stringify({ panel: panelState.panelConfig }),
+    }).catch(() => {})
+  }
+  catch {
+    // localStorage copy is already saved above
+  }
+}
+function onVisibilityChange() {
+  if (document.hidden)
+    flushSaveKeepalive()
+}
 watch(() => panelState.panelConfig, () => {
+  // Instant local persistence; cloud upload stays debounced.
+  panelState.recordState()
+  cloudPending = true
   if (saveTimer)
     clearTimeout(saveTimer)
   saveTimer = setTimeout(flushSave, 800)
 }, { deep: true })
-onBeforeUnmount(flushSave)
+onMounted(() => {
+  window.addEventListener('beforeunload', flushSaveKeepalive)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', flushSaveKeepalive)
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  flushSave()
+})
 
 function handleUploadBackgroundFinish({
   file,

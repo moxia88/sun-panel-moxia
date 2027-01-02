@@ -22,16 +22,28 @@ function formatMemorySize(v: number): string {
   return bytesToSize(v)
 }
 
+// Latch with a stale timeout: a hung request (no global axios timeout,
+// long requests elsewhere must not be cut) would otherwise stop polling
+// forever. After the timeout a new poll may start; the generation check
+// stops the hung request's finally from clearing the new latch.
 let inFlight = false
+let inFlightSince = 0
+let inFlightSeq = 0
+const IN_FLIGHT_TIMEOUT = 15000
 async function getData() {
-  if (inFlight || document.hidden)
+  if (document.hidden)
+    return
+  if (inFlight && Date.now() - inFlightSince < IN_FLIGHT_TIMEOUT)
     return
   inFlight = true
+  inFlightSince = Date.now()
+  const seq = ++inFlightSeq
   try {
     await fetchData()
   }
   finally {
-    inFlight = false
+    if (seq === inFlightSeq)
+      inFlight = false
   }
 }
 

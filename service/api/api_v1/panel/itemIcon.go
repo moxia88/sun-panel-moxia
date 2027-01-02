@@ -1,6 +1,7 @@
 package panel
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -241,14 +242,17 @@ func (a *ItemIcon) SaveSort(c *gin.Context) {
 	}
 
 	userInfo, _ := base.GetCurrentUserInfo(c)
+	// Duplicate ids: the last occurrence wins. Without de-duplication a
+	// CASE WHEN would match the first entry and silently keep its sort.
+	sortItems := dedupeSortItems(req.SortItems)
 	transactionErr := global.Db.Transaction(func(tx *gorm.DB) error {
 		// One CASE update per chunk instead of one UPDATE per card.
-		for start := 0; start < len(req.SortItems); start += 200 {
+		for start := 0; start < len(sortItems); start += 200 {
 			end := start + 200
-			if end > len(req.SortItems) {
-				end = len(req.SortItems)
+			if end > len(sortItems) {
+				end = len(sortItems)
 			}
-			chunk := req.SortItems[start:end]
+			chunk := sortItems[start:end]
 			caseSQL := "CASE id"
 			args := []interface{}{}
 			ids := make([]uint, 0, len(chunk))
@@ -693,6 +697,9 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 		}
 		hosts[host] = append(hosts[host], it)
 	}
+	// Whole-job deadline, propagated to every outbound fetch.
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Minute)
+	defer cancel()
 	workers := 8
 	if global.LowResourceMode {
 		workers = 4
@@ -713,16 +720,34 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 				if u == "" {
 					u = first.LanUrl
 				}
-				icon, err := fetchAndCacheFavicon(userInfo.ID, u)
+				release, semErr := acquireOutbound(ctx)
+				var icon string
+				var err error
+				if semErr != nil {
+					err = semErr
+				} else {
+					icon, err = fetchAndCacheFavicon(ctx, userInfo.ID, u)
+					release()
+				}
 				done <- outcome{item: first, icon: icon, err: err}
 			}
 		}()
 	}
+	fed := 0
+feed:
 	for _, host := range order {
-		hostCh <- host
+		select {
+		case hostCh <- host:
+			fed++
+		case <-ctx.Done():
+			break feed
+		}
 	}
 	close(hostCh)
 	wg.Wait()
+	for _, host := range order[fed:] {
+		done <- outcome{item: hosts[host][0], err: ctx.Err()}
+	}
 	close(done)
 	filled, failed := 0, 0
 	failedTitles := []string{}
@@ -733,6 +758,10 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 		outcomes = append(outcomes, o)
 	}
 	tx := global.Db.Begin()
+	if tx.Error != nil {
+		apiReturn.ErrorDatabase(c, tx.Error.Error())
+		return
+	}
 	for _, o := range outcomes {
 		host := o.item.Url
 		if host == "" {
@@ -752,14 +781,22 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 			it.Icon.ItemType = 2
 			it.Icon.Src = o.icon
 			normalizeItemIcon(&it)
-			if err := tx.Model(&models.ItemIcon{}).Where("id=? AND user_id=?", it.ID, userInfo.ID).Update("IconJson", it.IconJson).Error; err != nil {
+			res := tx.Model(&models.ItemIcon{}).Where("id=? AND user_id=?", it.ID, userInfo.ID).Update("IconJson", it.IconJson)
+			if res.Error != nil || res.RowsAffected == 0 {
 				failed++
+				if len(failedTitles) < 50 {
+					failedTitles = append(failedTitles, it.Title)
+				}
 				continue
 			}
 			filled++
 		}
 	}
-	tx.Commit()
+	if err := tx.Commit().Error; err != nil {
+		// Nothing was actually saved; do not report filled counts.
+		apiReturn.ErrorDatabase(c, err.Error())
+		return
+	}
 	result["filled"] = filled
 	result["failed"] = failed
 	result["failedTitles"] = failedTitles
@@ -768,12 +805,12 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 
 // fetchAndCacheFavicon mirrors GetSiteFavicon: site icon first, third-party
 // hot-link as fallback for public hosts.
-func fetchAndCacheFavicon(userID uint, rawURL string) (string, error) {
+func fetchAndCacheFavicon(ctx context.Context, userID uint, rawURL string) (string, error) {
 	siteURL, err := siteFavicon.NormalizeSiteURL(rawURL)
 	if err != nil {
 		return "", err
 	}
-	candidates, err := siteFavicon.FaviconCandidates(siteURL.String())
+	candidates, err := siteFavicon.FaviconCandidatesContext(ctx, siteURL.String())
 	if err != nil {
 		return "", err
 	}
@@ -785,7 +822,10 @@ func fetchAndCacheFavicon(userID uint, rawURL string) (string, error) {
 	}
 	var lastErr error
 	for _, candidate := range candidates {
-		imgInfo, downloadErr := siteFavicon.DownloadImage(candidate, savePath, 1024*1024)
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		imgInfo, downloadErr := siteFavicon.DownloadImageContext(ctx, candidate, savePath, 1024*1024)
 		if downloadErr != nil {
 			lastErr = downloadErr
 			continue

@@ -20,6 +20,29 @@ var monitorSampleMu sync.Mutex
 
 const cacheSecond = 5
 
+// Disk-state cache keys embed the user-supplied path, so distinct paths
+// would grow the cache without bound. Cap the number of disk keys;
+// beyond the cap the (5-second) monitor cache is flushed and rebuilt.
+const maxDiskCacheKeys = 64
+
+var diskCacheKeys = struct {
+	sync.Mutex
+	keys map[string]bool
+}{keys: map[string]bool{}}
+
+func rememberDiskCacheKey(key string) {
+	diskCacheKeys.Lock()
+	defer diskCacheKeys.Unlock()
+	if diskCacheKeys.keys[key] {
+		return
+	}
+	if len(diskCacheKeys.keys) >= maxDiskCacheKeys {
+		global.SystemMonitor.Flush()
+		diskCacheKeys.keys = map[string]bool{}
+	}
+	diskCacheKeys.keys[key] = true
+}
+
 // 弃用
 func (a *MonitorApi) GetAll(c *gin.Context) {
 	if value, ok := global.SystemMonitor.Get("value"); ok {
@@ -90,6 +113,7 @@ func (a *MonitorApi) GetDiskStateByPath(c *gin.Context) {
 	}
 
 	// 缓存
+	rememberDiskCacheKey(cacheDiskName)
 	global.SystemMonitor.Set(cacheDiskName, diskState, cacheSecond*time.Second)
 	apiReturn.SuccessData(c, diskState)
 }

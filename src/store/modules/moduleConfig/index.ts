@@ -1,62 +1,87 @@
 import { defineStore } from 'pinia'
 import type { ModuleConfigState } from './helper'
 import { getLocalState, setLocalState } from './helper'
+import { useAuthStore } from '../auth'
 import { getValueByName, save } from '@/api/system/moduleConfig'
 
 // Short-lived cache + in-flight de-duplication: several widgets ask for
 // the same module config on homepage load.
+//
+// The cache key includes the current auth token: token expiry routes to
+// /login without a page reload, and a different account can then log in
+// in the same SPA session. Keying by module name alone served the
+// previous account's config to the next one. Entries for other tokens
+// are pruned on access so a logged-out account's data does not linger.
 const valueCache = new Map<string, { at: number, promise: Promise<any> }>()
 const VALUE_TTL = 30 * 1000
+
+function cacheKey(moduleName: string) {
+  const token = useAuthStore().token || 'anonymous'
+  return `${token}::${moduleName}`
+}
+
+function pruneOtherTokens(currentKey: string) {
+  const prefix = currentKey.slice(0, currentKey.indexOf('::') + 2)
+  for (const key of [...valueCache.keys()]) {
+    if (!key.startsWith(prefix))
+      valueCache.delete(key)
+  }
+}
+
+// Callers mutate what they get back (push/splice on search-engine and
+// monitor lists); hand out a deep copy so the cached response is never
+// polluted by a caller.
+function deepClone<T>(value: T): T {
+  if (value === null || typeof value !== 'object')
+    return value
+  if (typeof structuredClone === 'function')
+    return structuredClone(value)
+  return JSON.parse(JSON.stringify(value))
+}
 
 export const useModuleConfig = defineStore('module-config-store', {
   state: (): ModuleConfigState => getLocalState(),
   actions: {
-
-    // 保存
-    // save(name: string, value: any) {
-    //   const moduleName = `module-${name}`
-    //   // 保存至网络
-    //   console.log('保存模块配置', name, value)
-    //   this.$state[moduleName] = value
-    //   this.recordState()
-    //   save(moduleName, value)
-    // },
-
-    // // 获取值
-    // getValueByName<T>(name: string): T | null {
-    //   const moduleName = `module-${name}`
-    //   this.syncFromCloud(moduleName)
-    //   if (this.$state[moduleName])
-    //     return this.$state[moduleName]
-    //   return null
-    // },
-
     // 获取值
     async getValueByNameFromCloud<T>(name: string) {
       const moduleName = `module-${name}`
-      const hit = valueCache.get(moduleName)
+      const key = cacheKey(moduleName)
+      pruneOtherTokens(key)
+      const hit = valueCache.get(key)
       if (hit && Date.now() - hit.at < VALUE_TTL)
-        return hit.promise
+        return hit.promise.then(res => deepClone(res))
       const promise = getValueByName<T>(moduleName)
-      valueCache.set(moduleName, { at: Date.now(), promise })
-      return promise
+      valueCache.set(key, { at: Date.now(), promise })
+      // Only successful (code === 0) responses stay cached; a failure
+      // (expired token, server error, network reject) must not be
+      // replayed to later callers for the rest of the TTL.
+      promise.then((res) => {
+        if (!res || res.code !== 0) {
+          if (valueCache.get(key)?.promise === promise)
+            valueCache.delete(key)
+        }
+      }, () => {
+        if (valueCache.get(key)?.promise === promise)
+          valueCache.delete(key)
+      })
+      return promise.then(res => deepClone(res))
     },
 
     // 保存到网络
     async saveToCloud(name: string, value: any) {
       const moduleName = `module-${name}`
-      valueCache.delete(moduleName)
-      // 保存至网络
-      return save(moduleName, value)
+      const key = cacheKey(moduleName)
+      try {
+        return await save(moduleName, value)
+      }
+      finally {
+        // Invalidate only after the save completes: dropping the entry
+        // up front let a concurrent read refetch (and re-cache) the
+        // pre-save value, which then shadowed the just-saved one.
+        valueCache.delete(key)
+        valueCache.delete(cacheKey(moduleName))
+      }
     },
-
-    // 从网络同步
-    // syncFromCloud(moduleName: string) {
-    //   getValueByName<any>(moduleName).then(({ code, data, msg }) => {
-    //     if (code === 0)
-    //       this.$state[moduleName] = data
-    //   })
-    // },
 
     recordState() {
       setLocalState(this.$state)

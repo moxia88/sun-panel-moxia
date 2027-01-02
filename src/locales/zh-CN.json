@@ -203,6 +203,8 @@
     "export": "导出",
     "exportSuccess": "导出成功",
     "failed": "操作失败",
+    "loadFailed": "加载失败",
+    "retry": "重试",
     "icon": "图标",
     "image": "图片",
     "import": "导入",

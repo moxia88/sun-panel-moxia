@@ -44,7 +44,9 @@ interface Emit {
 function cloneItem(item: Panel.Info | null): Panel.Info {
   if (!item)
     return { ...restoreDefault, urls: [], tags: [] }
-  return { ...item, urls: (item.urls || []).map(link => ({ ...link })), tags: [...(item.tags || [])] }
+  const { frequentDomain, ...rest } = item as Panel.Info & { frequentDomain?: string }
+  void frequentDomain
+  return { ...rest, urls: (item.urls || []).map(link => ({ ...link })), tags: [...(item.tags || [])] }
 }
 
 const model = ref<Panel.Info>(cloneItem(props.itemInfo))
@@ -252,15 +254,16 @@ async function handleSelectIconCandidate(candidate: SiteFaviconCandidate) {
   iconCandidateShow.value = false
 }
 
+// immediate: the panel is lazily mounted on first open, already with
+// visible=true, so a plain watch would never fire for that first open.
 watch(() => props.visible, (newValue) => {
   if (newValue === true) {
     model.value = cloneItem(props.itemInfo)
     if (props.itemGroupId)
       model.value.itemIconGroupId = props.itemGroupId
+    getGroupListOptions()
   }
-
-  getGroupListOptions()
-})
+}, { immediate: true })
 
 function addAdditionalUrl() {
   model.value.urls = model.value.urls || []

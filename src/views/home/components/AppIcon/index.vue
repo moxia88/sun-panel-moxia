@@ -44,6 +44,9 @@ const calculateLuminance = (color: string) => {
 }
 
 const additionalLinkCount = computed(() => props.itemInfo?.urls?.length || 0)
+// Frequent-group copies carry the domain separately so editing one can
+// never save the domain into the real description.
+const descriptionText = computed(() => props.itemInfo?.description || props.itemInfo?.frequentDomain || '')
 const linkTitle = computed(() => {
   const links = props.itemInfo?.urls || []
   if (links.length === 0)
@@ -88,7 +91,7 @@ const textColor = computed(() => {
           </div>
           <div v-if="!iconTextInfoHideDescription" class="app-icon-info-text-box-description">
             <NEllipsis :line-clamp="2" class="text-xs">
-              {{ itemInfo?.description }}
+              {{ descriptionText }}
             </NEllipsis>
           </div>
         </div>

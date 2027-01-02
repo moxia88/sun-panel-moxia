@@ -203,6 +203,8 @@
     "export": "Export",
     "exportSuccess": "Exported successfully",
     "failed": "Operation failed",
+    "loadFailed": "Failed to load",
+    "retry": "Retry",
     "icon": "Icon",
     "image": "Image",
     "import": "Import",

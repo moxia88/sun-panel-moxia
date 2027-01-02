@@ -50,9 +50,9 @@ func InitRouters(addr string) error {
 	return newHTTPServer(addr, router).ListenAndServe()
 }
 
-// staticHandler serves files with an explicit 200. gin's router.Static
-// pre-sets status 404 on the writer and relies on net/http's implicit 200,
-// which breaks when a gzip middleware writes to the underlying writer.
+// staticHandler serves files via http.FileServer without presetting a
+// status: ServeContent itself answers 200, 206 (Range) or 304
+// (If-Modified-Since), and presetting 200 would break the latter two.
 func staticHandler(root, prefix string) gin.HandlerFunc {
 	fileServer := http.StripPrefix(prefix, http.FileServer(http.Dir(root)))
 	return func(c *gin.Context) {
@@ -61,7 +61,6 @@ func staticHandler(root, prefix string) gin.HandlerFunc {
 			c.AbortWithStatus(http.StatusNotFound)
 			return
 		}
-		c.Writer.WriteHeader(http.StatusOK)
 		fileServer.ServeHTTP(c.Writer, c.Request)
 	}
 }

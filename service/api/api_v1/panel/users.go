@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sun-panel/api/api_v1/common/apiReturn"
 	"sun-panel/api/api_v1/common/base"
+	"sun-panel/api/api_v1/middleware"
 	"sun-panel/global"
 	"sun-panel/lib/cmn"
 	"sun-panel/lib/cmn/systemSetting"
@@ -80,6 +81,10 @@ func (a UsersApi) Deletes(c *gin.Context) {
 		return
 	}
 
+	// Remember tokens so sessions/caches can be revoked after deletion.
+	var doomed []models.User
+	global.Db.Select("id", "token").Where("id IN ?", param.UserIds).Find(&doomed)
+
 	txErr := global.Db.Transaction(func(tx *gorm.DB) error {
 		mitemIconGroup := models.ItemIconGroup{}
 
@@ -133,6 +138,10 @@ func (a UsersApi) Deletes(c *gin.Context) {
 		return
 	}
 
+	for _, u := range doomed {
+		global.RevokeUserSessions(u.ID, u.Token)
+	}
+	middleware.InvalidatePublicUserCache()
 	apiReturn.Success(c)
 }
 
@@ -169,19 +178,18 @@ func (a UsersApi) Update(c *gin.Context) {
 		allowField = append(allowField, "Password")
 	}
 
+	// Load the existing account by ID: looking it up by the new username
+	// misses renames, so the old token/session was never revoked.
+	oldUser := models.User{}
+	if err := global.Db.First(&oldUser, "id=?", param.ID).Error; err != nil {
+		apiReturn.ErrorDataNotFound(c)
+		return
+	}
+	// 验证新账号是否被其他用户占用
 	mUser := models.User{}
-
-	userInfo := models.User{}
-	// 验证账号是否存在
-	if user, err := mUser.CheckUsernameExist(param.Username); err != nil {
-		userInfo = user
-		if user.ID != param.ID {
-			apiReturn.ErrorByCode(c, 1006)
-			// apiReturn.Error(c, global.Lang.Get("register.mail_exist"))
-			return
-		}
-	} else {
-		userInfo = user
+	if user, err := mUser.CheckUsernameExist(param.Username); err != nil && user.ID != param.ID {
+		apiReturn.ErrorByCode(c, 1006)
+		return
 	}
 
 	param.Token = "" // 修改资料就重置token
@@ -189,8 +197,10 @@ func (a UsersApi) Update(c *gin.Context) {
 		apiReturn.ErrorDatabase(c, err.Error())
 		return
 	}
-	// global.Logger.Debug("修改资料清空token", userInfo.Token)
-	global.UserToken.Delete(userInfo.Token) // 更新用户信息
+	// Rename / role change / password reset: kill old sessions at once so
+	// the account cannot keep acting with its previous identity or role.
+	global.RevokeUserSessions(oldUser.ID, oldUser.Token)
+	middleware.InvalidatePublicUserCache()
 	// 返回token等基本信息
 	apiReturn.SuccessData(c, param)
 }
@@ -266,6 +276,7 @@ func (a UsersApi) SetPublicVisitUser(c *gin.Context) {
 		apiReturn.Error(c, "set fail")
 		return
 	}
+	middleware.InvalidatePublicUserCache()
 	apiReturn.Success(c)
 }
 

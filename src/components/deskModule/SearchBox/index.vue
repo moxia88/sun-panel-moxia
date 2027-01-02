@@ -6,7 +6,7 @@ import { useModuleConfig } from '@/store/modules'
 import { useAuthStore } from '@/store'
 import { VisitMode } from '@/enums/auth'
 import { t } from '@/locales'
-import { ensurePinyinLoaded, matchesKeyword } from '@/utils/pinyinSearch'
+import { ensurePinyinLoaded, isPinyinLoaded, matchesKeyword } from '@/utils/pinyinSearch'
 
 import SvgSrcBaidu from '@/assets/search_engine_svg/baidu.svg'
 import SvgSrcBing from '@/assets/search_engine_svg/bing.svg'
@@ -191,8 +191,22 @@ function handleRestoreEngines() {
   saveState()
 }
 
+// If the user typed before the pinyin dictionary arrived, re-emit the
+// current term once it loads so homepage filtering refreshes without
+// another keystroke. (Site results are a computed and refresh via
+// pinyinVersion inside matchesKeyword.)
+function reemitWhenPinyinReady() {
+  if (isPinyinLoaded())
+    return
+  const term = searchTerm.value
+  ensurePinyinLoaded().then(() => {
+    if (searchTerm.value && searchTerm.value === term)
+      emits('itemSearch', searchTerm.value)
+  })
+}
+
 const onFocus = (): void => {
-  ensurePinyinLoaded()
+  reemitWhenPinyinReady()
   isFocused.value = true
 }
 
@@ -291,6 +305,7 @@ function handleKeydown(e: KeyboardEvent) {
 let searchEmitTimer: ReturnType<typeof setTimeout> | null = null
 const handleItemSearch = () => {
   activeIndex.value = 0
+  reemitWhenPinyinReady()
   // Coalesce keystrokes: the homepage filter scans every bookmark.
   if (searchEmitTimer)
     clearTimeout(searchEmitTimer)

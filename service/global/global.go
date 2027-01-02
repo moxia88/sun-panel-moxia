@@ -1,13 +1,12 @@
 package global
 
 import (
-	"os"
-	"strings"
 	"sun-panel/initialize/database"
 	"sun-panel/lib/cache"
 	"sun-panel/lib/cmn/systemSetting"
 	"sun-panel/lib/iniConfig"
 	"sun-panel/lib/language"
+	"sun-panel/lib/lowresource"
 	"sun-panel/models"
 
 	redis "github.com/redis/go-redis/v9"
@@ -15,12 +14,10 @@ import (
 	"gorm.io/gorm"
 )
 
-// LowResourceMode is enabled with SUN_PANEL_LOW_RESOURCE_MODE=true and
-// shrinks caches/pools/concurrency for NAS/soft-router class hardware.
-var LowResourceMode = func() bool {
-	v := strings.ToLower(strings.TrimSpace(os.Getenv("SUN_PANEL_LOW_RESOURCE_MODE")))
-	return v == "true" || v == "1" || v == "yes"
-}()
+// LowResourceMode is enabled with SUN_PANEL_LOW_RESOURCE_MODE=true (also
+// 1/yes/on, parsed once in lib/lowresource) and shrinks
+// caches/pools/concurrency for NAS/soft-router class hardware.
+var LowResourceMode = lowresource.Enabled()
 
 var (
 	ISDOCKER = ""      // 是否为docker模式运行

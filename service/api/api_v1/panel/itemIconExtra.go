@@ -1,11 +1,13 @@
 package panel
 
 import (
+	"context"
 	"crypto/tls"
 	"net/http"
 	"net/url"
 	"sort"
 	"strings"
+	"sun-panel/api/api_v1/common/apiData/commonApiStructs"
 	"sun-panel/api/api_v1/common/apiReturn"
 	"sun-panel/api/api_v1/common/base"
 	"sun-panel/global"
@@ -29,9 +31,15 @@ func (a *ItemIcon) RecordClick(c *gin.Context) {
 		apiReturn.ErrorParamFomat(c, "id is mandatory")
 		return
 	}
-	global.Db.Model(&models.ItemIcon{}).
+	res := global.Db.Model(&models.ItemIcon{}).
 		Where("id=? AND user_id=?", req.Id, userInfo.ID).
 		UpdateColumn("click_count", gorm.Expr("click_count + 1"))
+	if res.Error != nil {
+		apiReturn.ErrorDatabase(c, res.Error.Error())
+		return
+	}
+	// RowsAffected==0 (unknown/other user's id) still succeeds: do not
+	// leak whether the card exists.
 	apiReturn.Success(c)
 }
 
@@ -48,16 +56,30 @@ type linkCheckResult struct {
 	FinalUrl string `json:"finalUrl,omitempty"`
 }
 
-func probeLink(client *http.Client, rawURL string) (int, string, error) {
+// outboundSem bounds total concurrent outbound probes/fetches across
+// all requests (link checks + icon filling), so several users starting
+// bulk jobs at once cannot exhaust sockets/file descriptors on a NAS.
+var outboundSem = make(chan struct{}, 32)
+
+func acquireOutbound(ctx context.Context) (func(), error) {
+	select {
+	case outboundSem <- struct{}{}:
+		return func() { <-outboundSem }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func probeLink(ctx context.Context, client *http.Client, rawURL string) (int, string, error) {
 	for _, method := range []string{http.MethodHead, http.MethodGet} {
-		req, err := http.NewRequest(method, rawURL, nil)
+		req, err := http.NewRequestWithContext(ctx, method, rawURL, nil)
 		if err != nil {
 			return 0, "", err
 		}
 		req.Header.Set("User-Agent", "Mozilla/5.0 (compatible; Sun-Panel-LinkCheck/1.0)")
 		resp, err := client.Do(req)
 		if err != nil {
-			if method == http.MethodHead {
+			if method == http.MethodHead && ctx.Err() == nil {
 				continue
 			}
 			return 0, "", err
@@ -110,6 +132,10 @@ func (a *ItemIcon) CheckLinks(c *gin.Context) {
 			}
 		}
 	}
+	// Whole-job deadline: per-request timeouts alone let a huge library
+	// of dead links run for many minutes.
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Minute)
+	defer cancel()
 	client := linkCheckClient
 	workers := 16
 	if global.LowResourceMode {
@@ -127,7 +153,16 @@ func (a *ItemIcon) CheckLinks(c *gin.Context) {
 			defer wg.Done()
 			for j := range jobCh {
 				start := time.Now()
-				status, final, err := probeLink(client, j.url)
+				release, semErr := acquireOutbound(ctx)
+				var status int
+				var final string
+				var err error
+				if semErr != nil {
+					err = semErr
+				} else {
+					status, final, err = probeLink(ctx, client, j.url)
+					release()
+				}
 				ms := time.Since(start).Milliseconds()
 				r := linkCheckResult{ItemId: j.item.ID, Title: j.item.Title, Name: j.name, Url: j.url, Status: status, Ms: ms, FinalUrl: final}
 				if err != nil {
@@ -139,14 +174,29 @@ func (a *ItemIcon) CheckLinks(c *gin.Context) {
 			}
 		}()
 	}
+	fed := 0
+feed:
 	for _, j := range jobs {
-		jobCh <- j
+		select {
+		case jobCh <- j:
+			fed++
+		case <-ctx.Done():
+			break feed
+		}
 	}
 	close(jobCh)
 	wg.Wait()
 	results := make([]linkCheckResult, 0, len(jobs))
-	for range jobs {
+	for i := 0; i < fed; i++ {
 		results = append(results, <-done)
+	}
+	// Jobs never started because the deadline hit are reported as
+	// timed out instead of silently dropped.
+	for _, j := range jobs[fed:] {
+		results = append(results, linkCheckResult{
+			ItemId: j.item.ID, Title: j.item.Title, Name: j.name, Url: j.url,
+			Error: "link check timed out",
+		})
 	}
 	sort.Slice(results, func(i, j int) bool {
 		if results[i].Ok != results[j].Ok {
@@ -282,4 +332,20 @@ func (a *ItemIcon) MergeDuplicates(c *gin.Context) {
 		return
 	}
 	apiReturn.SuccessData(c, gin.H{"mergedGroups": mergedGroups, "removed": removed})
+}
+
+// dedupeSortItems keeps the last occurrence of each id, in the order of
+// those last occurrences.
+func dedupeSortItems(items []commonApiStructs.SortRequestItem) []commonApiStructs.SortRequestItem {
+	last := make(map[uint]int, len(items))
+	for i, item := range items {
+		last[item.Id] = i
+	}
+	out := make([]commonApiStructs.SortRequestItem, 0, len(last))
+	for i, item := range items {
+		if last[item.Id] == i {
+			out = append(out, item)
+		}
+	}
+	return out
 }

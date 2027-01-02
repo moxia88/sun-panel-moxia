@@ -1,6 +1,10 @@
+<script lang="ts">
+export default { name: 'UploadFileManager' }
+</script>
+
 <script setup lang="ts">
 import { NAlert, NButton, NButtonGroup, NCard, NCheckbox, NEllipsis, NGrid, NGridItem, NImage, NImageGroup, NSpin, useDialog, useMessage } from 'naive-ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onDeactivated, onMounted, ref } from 'vue'
 import { deletes, getList } from '@/api/system/file'
 import { set as savePanelConfig } from '@/api/panel/userConfig'
 import { RoundCardModal, SvgIcon } from '@/components/common'
@@ -104,10 +108,25 @@ const infoModalState = ref<InfoModalState>({
 
 async function getFileList() {
   loading.value = true
-  const { data } = await getList<Common.ListResponse<File.Info[]>>()
-  imageList.value = data.list
-  loading.value = false
+  try {
+    const { code, data } = await getList<Common.ListResponse<File.Info[]>>()
+    if (code === 0)
+      imageList.value = data.list || []
+  }
+  catch {
+    // keep the previous list; loading must not stick on
+  }
+  finally {
+    loading.value = false
+  }
 }
+
+// Excluded from KeepAlive, so a fresh mount refetches; if that ever
+// changes, still drop selection and refresh the list on re-entry.
+onDeactivated(() => {
+  exitSelectMode()
+  infoModalState.value.show = false
+})
 
 async function copyImageUrl(text: string) {
   const res = await copyToClipboard(text)

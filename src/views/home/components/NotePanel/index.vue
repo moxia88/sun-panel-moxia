@@ -226,12 +226,13 @@ async function copyCurrent() {
   }
 }
 
+// immediate: lazily mounted on first open with visible=true already.
 watch(() => props.visible, (visible) => {
   if (visible)
     loadNotes()
   else if (saveState.value === 'dirty')
     saveDraft()
-})
+}, { immediate: true })
 
 onBeforeUnmount(() => {
   if (saveTimer)

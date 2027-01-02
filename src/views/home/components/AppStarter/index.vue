@@ -21,10 +21,11 @@ const emit = defineEmits<{
 }>()
 
 const componentName = ref('UserInfo')
+// immediate: lazily mounted on first open with visible=true already.
 watch(() => props.visible, (visible) => {
   if (visible && props.initialComponent)
     componentName.value = props.initialComponent
-})
+}, { immediate: true })
 const collapsed = ref(false)
 const screenWidth = ref(0)
 const isSmallScreen = ref(false)

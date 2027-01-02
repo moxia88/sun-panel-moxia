@@ -30,8 +30,11 @@ const (
 	GIN_GET_VISIT_MODE = "VISIT_MODE"
 )
 
-// 验证输入是否有效并返回错误
-var sharedValidator = func() *validator.Validate {
+// Validator and translator are built and registered exactly once.
+// RegisterDefaultTranslations mutates the validator, so doing it per
+// request (the old validateTransInit) raced under concurrency and grew
+// the translation tables without bound.
+var sharedValidator, sharedTranslator = func() (*validator.Validate, ut.Translator) {
 	validate := validator.New()
 	//通过label标签返回自定义错误内容
 	validate.RegisterTagNameFunc(func(field reflect.StructField) string {
@@ -46,17 +49,23 @@ var sharedValidator = func() *validator.Validate {
 	validate.RegisterValidation("trimmedRequired", func(fl validator.FieldLevel) bool {
 		return strings.TrimSpace(fl.Field().String()) != ""
 	})
-	return validate
+	uni := ut.New(zh.New())
+	trans, _ := uni.GetTranslator("zh")
+	if err := zhTranslations.RegisterDefaultTranslations(validate, trans); err != nil {
+		fmt.Println(err)
+	}
+	return validate, trans
 }()
 
 func validateInputStruct(params interface{}) (errMsg string, err error) {
 	validate := sharedValidator
 
 	if err = validate.Struct(params); err != nil {
-		trans := validateTransInit(validate)
-		verrs := err.(validator.ValidationErrors)
-		// errs := make(map[string]string)
-		for _, value := range verrs.Translate(trans) {
+		verrs, ok := err.(validator.ValidationErrors)
+		if !ok {
+			return err.Error(), err
+		}
+		for _, value := range verrs.Translate(sharedTranslator) {
 			// errs[key[strings.Index(key, ".")+1:]] = value
 			errMsg += " " + value
 		}
@@ -68,20 +77,6 @@ func validateInputStruct(params interface{}) (errMsg string, err error) {
 // 验证输入是否有效并返回错误
 func ValidateInputStruct(params interface{}) (errMsg string, err error) {
 	return validateInputStruct(params)
-}
-
-// 数据验证翻译器
-func validateTransInit(validate *validator.Validate) ut.Translator {
-	// 万能翻译器，保存所有的语言环境和翻译数据
-	uni := ut.New(zh.New())
-	// 翻译器
-	trans, _ := uni.GetTranslator("zh")
-	//验证器注册翻译器
-	err := zhTranslations.RegisterDefaultTranslations(validate, trans)
-	if err != nil {
-		fmt.Println(err)
-	}
-	return trans
 }
 
 func GetCurrentUserInfo(c *gin.Context) (userInfo models.User, exist bool) {

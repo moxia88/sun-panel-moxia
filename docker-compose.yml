@@ -9,6 +9,10 @@ services:
       - ./conf:/app/conf
       - ./uploads:/app/uploads
       - ./database:/app/database
+    environment:
+      - TZ=Asia/Singapore
+      # Low-spec NAS/soft-router: uncomment to shrink caches/pools.
+      # - SUN_PANEL_LOW_RESOURCE_MODE=true
     ports:
       - "5666:3002"
     restart: unless-stopped

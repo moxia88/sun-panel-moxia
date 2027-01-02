@@ -1,8 +1,21 @@
 // pinyin-pro carries a large dictionary (~300KB). Load it lazily on the
 // first Chinese search instead of shipping it in the homepage chunk;
 // until it arrives, matching falls back to plain substring search.
+import { ref } from 'vue'
+
 let pinyinFn: ((text: string, opts: any) => string[]) | null = null
 let pinyinLoading: Promise<void> | null = null
+
+// Reactive version bumped once the dictionary arrives. matchesKeyword()
+// reads it, so any computed that filtered before the load (SearchBox
+// site results) recomputes automatically; imperative filters (homepage
+// groups) watch it and re-run. Without this, typing "bilibili" before
+// the chunk landed showed no results until the next keystroke.
+export const pinyinVersion = ref(0)
+
+export function isPinyinLoaded(): boolean {
+  return pinyinFn !== null
+}
 
 export function ensurePinyinLoaded(): Promise<void> {
   if (pinyinFn)
@@ -11,6 +24,7 @@ export function ensurePinyinLoaded(): Promise<void> {
     pinyinLoading = import('pinyin-pro').then((mod) => {
       pinyinFn = mod.pinyin as any
       cache.clear()
+      pinyinVersion.value++
     }).catch(() => {
       pinyinLoading = null
     })
@@ -67,6 +81,9 @@ export function splitKeyword(keyword: string): string[] {
 // Every whitespace-separated keyword must appear in the haystack parts
 // (each part expanded with pinyin).
 export function matchesKeyword(keyword: string, parts: (string | null | undefined)[]): boolean {
+  // Track the dictionary version so computed() callers re-filter when
+  // pinyin becomes available.
+  void pinyinVersion.value
   const words = splitKeyword(keyword)
   if (!words.length)
     return true

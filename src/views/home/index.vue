@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { VueDraggable } from 'vue-draggable-plus'
 import { NBackTop, NButton, NButtonGroup, NDropdown, NModal, NSkeleton, NSpin, useDialog, useMessage } from 'naive-ui'
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { AppIcon } from './components'
 import { Clock, SearchBox, SystemMonitor } from '@/components/deskModule'
 import { SvgIcon } from '@/components/common'
@@ -14,13 +14,57 @@ import { PanelPanelConfigStyleEnum, PanelStateNetworkModeEnum } from '@/enums'
 import { VisitMode } from '@/enums/auth'
 import { router } from '@/router'
 import { t } from '@/locales'
-import { matchesKeyword } from '@/utils/pinyinSearch'
+import { matchesKeyword, pinyinVersion } from '@/utils/pinyinSearch'
 import { avatarColor, avatarInitial } from '@/utils/avatar'
 
-// Low-frequency panels load on first open, not with the homepage chunk.
-const EditItem = defineAsyncComponent(() => import('./components/EditItem/index.vue'))
-const AppStarter = defineAsyncComponent(() => import('./components/AppStarter/index.vue'))
-const NotePanel = defineAsyncComponent(() => import('./components/NotePanel/index.vue'))
+// Low-frequency panels load on first open, not with the homepage chunk:
+// they are only mounted (v-if below) after their open state first turns
+// true, and stay mounted afterwards. A failed chunk auto-retries once,
+// then shows a retry button instead of a dead blank panel.
+function lazyPanel(loader: () => Promise<any>) {
+  // Props/listeners are forwarded through attrs. The error button
+  // reloads the page: browsers cache a failed dynamic import in the
+  // module map, so re-importing the same chunk URL in-page keeps
+  // failing (verified with Playwright route-abort); a reload also
+  // picks up fresh chunk hashes after a deployment.
+  return defineComponent({
+    inheritAttrs: false,
+    setup(_props, { attrs }) {
+      const comp = shallowRef<any>(makeAsync())
+      function makeAsync() {
+        return defineAsyncComponent({
+          loader,
+          delay: 300,
+          timeout: 20000,
+          loadingComponent: defineComponent({
+            setup: () => () => h('div', {
+              style: 'position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.8)',
+            }, 'loading...'),
+          }),
+          errorComponent: defineComponent({
+            props: { error: { type: Object, default: null } },
+            setup: () => () => h('div', {
+              style: 'position:fixed;inset:0;z-index:3000;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;color:#fff;text-shadow:0 1px 8px rgba(0,0,0,.8)',
+            }, [
+              h('span', t('common.loadFailed')),
+              h(NButton, { size: 'small', onClick: () => window.location.reload() }, { default: () => t('common.retry') }),
+            ]),
+          }),
+          onError(_error, retry, fail, attempts) {
+            if (attempts <= 1)
+              setTimeout(retry, 600)
+            else
+              fail()
+          },
+        })
+      }
+      return () => h(comp.value, { ...attrs })
+    },
+  })
+}
+const EditItem = lazyPanel(() => import('./components/EditItem/index.vue'))
+const AppStarter = lazyPanel(() => import('./components/AppStarter/index.vue'))
+const NotePanel = lazyPanel(() => import('./components/NotePanel/index.vue'))
 
 interface ItemGroup extends Panel.ItemIconGroup {
   sortStatus?: boolean
@@ -122,9 +166,21 @@ function handleBatchDelete() {
   })
 }
 const notePanelShow = ref(false)
+// Lazy panels mount on first open and stay mounted (state preserved,
+// chunk requested only then -- never on homepage load).
+const editItemMounted = ref(false)
+const appStarterMounted = ref(false)
+const notePanelMounted = ref(false)
+watch(editItemInfoShow, (v) => { if (v) editItemMounted.value = true })
+watch(settingModalShow, (v) => { if (v) appStarterMounted.value = true })
+watch(notePanelShow, (v) => { if (v) notePanelMounted.value = true })
 
 const items = ref<ItemGroup[]>([])
 const filterItems = ref<ItemGroup[]>([])
+// Current homepage search keyword, kept so a data refresh (or the
+// pinyin dictionary arriving) re-applies the same filter instead of
+// silently dropping the search state.
+const currentKeyword = ref('')
 
 function openPage(openMethod: number, url: string, title?: string) {
   switch (openMethod) {
@@ -149,6 +205,20 @@ function openPage(openMethod: number, url: string, title?: string) {
 function reportClick(item?: Panel.ItemInfo | null) {
   if (item?.id && authStore.visitMode === VisitMode.VISIT_MODE_LOGIN) {
     item.clickCount = (item.clickCount || 0) + 1
+    // Frequent-group entries are copies; bump the original too so the
+    // frequent ordering updates locally without a reload.
+    let bumped = false
+    for (const group of items.value) {
+      if (bumped)
+        break
+      for (const candidate of group.items || []) {
+        if (candidate.id === item.id && candidate !== item) {
+          candidate.clickCount = (candidate.clickCount || 0) + 1
+          bumped = true
+          break
+        }
+      }
+    }
     recordClick(item.id)
   }
 }
@@ -164,16 +234,59 @@ const frequentItems = computed(() =>
     .sort((a, b) => (b.clickCount || 0) - (a.clickCount || 0))
     .slice(0, 10)
     // Show the full card (icon + title + domain) so it can be opened
-    // directly from here; domain fills in when no description is set.
+    // directly from here. The domain goes in a display-only field, not
+    // description: editing a frequent card must not save the domain
+    // into the bookmark's real description.
     .map((item) => {
       let domain = ''
       try {
         domain = new URL(item.url).hostname
       }
       catch {}
-      return { ...item, description: item.description || domain }
+      return { ...item, frequentDomain: domain }
     }),
 )
+
+// content-visibility placeholder height, estimated from icon count,
+// current icon style and viewport width. A fixed 320px guess made the
+// scrollbar jump badly on large/small groups. (Once a group has been
+// rendered, `auto` in contain-intrinsic-size reuses its real height.)
+const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)
+function onViewportResize() {
+  viewportWidth.value = window.innerWidth
+}
+function groupIntrinsicSize(count: number): string {
+  const cfg = panelState.panelConfig
+  const maxW = cfg.maxWidthUnit === '%'
+    ? viewportWidth.value * (Number(cfg.maxWidth) || 100) / 100
+    : (Number(cfg.maxWidth) || 1200)
+  const width = Math.max(200, Math.min(viewportWidth.value - 20, maxW) - 2 * (cfg.marginX || 0))
+  const header = 48 // title line + margin
+  const gap = 18
+  let cols: number
+  let rowHeight: number
+  if (cfg.iconStyle === PanelPanelConfigStyleEnum.info) {
+    const minCol = viewportWidth.value <= 500 ? 150 : 200
+    cols = Math.max(1, Math.floor((width + gap) / (minCol + gap)))
+    rowHeight = 88
+  }
+  else {
+    cols = Math.max(1, Math.floor((width + gap) / (75 + gap)))
+    rowHeight = cfg.iconTextIconHideTitle ? 70 : 108
+  }
+  const rows = Math.max(1, Math.ceil(Math.max(count, 1) / cols))
+  return `auto ${header + rows * rowHeight + (rows - 1) * gap}px`
+}
+function groupSectionStyle(count: number): any {
+  return { containIntrinsicSize: groupIntrinsicSize(count) }
+}
+// While dragging (groups or icons) every section renders for real:
+// content-visibility placeholders would fight the drag geometry.
+const dragActive = ref(false)
+function onGroupDragEnd(event: { oldIndex?: number, newIndex?: number }) {
+  dragActive.value = false
+  handleGroupDragEnd(event)
+}
 
 function handleItemClick(itemGroupIndex: number, item: Panel.ItemInfo) {
   const group = filterItems.value[itemGroupIndex]
@@ -218,25 +331,42 @@ async function getList() {
   // One groups request + one all-bookmarks request, regardless of how
   // many groups exist (previously 1 + N requests, one per group).
   const seq = ++getListSeq
-  const [groupRes, itemRes] = await Promise.all([
-    getGroupList<Common.ListResponse<ItemGroup[]>>(),
-    getListAll<Common.ListResponse<Panel.ItemInfo[]>>(),
-  ])
-  if (seq !== getListSeq || groupRes.code !== 0)
+  let groupRes: { code: number, msg?: string, data: { list: ItemGroup[] } }
+  let itemRes: { code: number, msg?: string, data: { list: Panel.ItemInfo[] } }
+  try {
+    [groupRes, itemRes] = await Promise.all([
+      getGroupList<Common.ListResponse<ItemGroup[]>>(),
+      getListAll<Common.ListResponse<Panel.ItemInfo[]>>(),
+    ]) as any
+  }
+  catch {
+    if (seq === getListSeq)
+      ms.error(t('common.networkError'))
     return
+  }
+  if (seq !== getListSeq)
+    return
+  // Either half failing keeps the previously shown data: applying new
+  // groups with an empty item list (or vice versa) looks like data loss.
+  if (groupRes.code !== 0 || itemRes.code !== 0) {
+    ms.error((groupRes.code !== 0 ? groupRes.msg : itemRes.msg) || t('common.failed'))
+    return
+  }
   const groups = groupRes.data.list || []
   const byGroup = new Map<number, Panel.ItemInfo[]>()
-  if (itemRes.code === 0) {
-    for (const item of itemRes.data.list || []) {
-      const list = byGroup.get(item.itemIconGroupId || 0) || []
-      list.push(item)
-      byGroup.set(item.itemIconGroupId || 0, list)
-    }
+  for (const item of itemRes.data.list || []) {
+    const list = byGroup.get(item.itemIconGroupId || 0) || []
+    list.push(item)
+    byGroup.set(item.itemIconGroupId || 0, list)
   }
   for (const group of groups)
     group.items = byGroup.get(group.id as number) || []
   items.value = groups
-  filterItems.value = items.value
+  // Refreshing must not drop an active search filter.
+  if (currentKeyword.value)
+    itemFrontEndSearch(currentKeyword.value)
+  else
+    filterItems.value = items.value
 }
 
 function handleRightMenuSelect(key: string | number) {
@@ -258,7 +388,9 @@ function handleRightMenuSelect(key: string | number) {
   if (typeof key === 'string' && key.startsWith('moveTo:') && currentRightSelectItem.value) {
     const groupId = Number(key.split(':')[1])
     const target = items.value.find(group => group.id === groupId)
-    const item = { ...currentRightSelectItem.value, itemIconGroupId: groupId }
+    const { frequentDomain, ...restItem } = currentRightSelectItem.value
+    void frequentDomain
+    const item = { ...restItem, itemIconGroupId: groupId }
     edit(item).then(({ code, msg }) => {
       if (code === 0) {
         ms.success(t('iconItem.moveSuccess', { group: target?.title || '' }))
@@ -288,7 +420,9 @@ function handleRightMenuSelect(key: string | number) {
       break
     case 'edit':
       // 这里有个奇怪的问题，如果不使用{...}的方式 父组件的值会同步修改 标记一下
-      handleEditItem({ ...currentRightSelectItem.value, urls: (currentRightSelectItem.value?.urls || []).map(link => ({ ...link })) } as Panel.ItemInfo)
+      const { frequentDomain: _fd, ...editItem } = currentRightSelectItem.value as Panel.ItemInfo
+      void _fd
+      handleEditItem({ ...editItem, urls: (currentRightSelectItem.value?.urls || []).map(link => ({ ...link })) } as Panel.ItemInfo)
       break
     case 'delete':
       dialog.warning({
@@ -485,6 +619,7 @@ const dropdownMenuOptions = computed(() => {
 })
 
 onMounted(() => {
+  window.addEventListener('resize', onViewportResize)
   // 更新用户信息
   updateLocalUserInfo()
   getList()
@@ -497,9 +632,14 @@ onMounted(() => {
     setTitle(panelState.panelConfig.logoText)
 })
 
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportResize)
+})
+
 // 前端搜索过滤
 function itemFrontEndSearch(keyword?: string) {
   keyword = keyword?.trim()
+  currentKeyword.value = keyword || ''
   if (keyword !== '' && panelState.panelConfig.searchBoxSearchIcon) {
     const filteredData: ItemGroup[] = []
     for (let i = 0; i < items.value.length; i++) {
@@ -524,6 +664,13 @@ function itemFrontEndSearch(keyword?: string) {
     filterItems.value = items.value
   }
 }
+
+// Pinyin dictionary arriving after the user typed: re-run the active
+// filter so results appear without another keystroke.
+watch(pinyinVersion, () => {
+  if (currentKeyword.value)
+    itemFrontEndSearch(currentKeyword.value)
+})
 
 function handleSetHoverStatus(groupIndex: number, hoverStatus: boolean) {
   if (items.value[groupIndex])
@@ -596,7 +743,7 @@ function handleAddItem(itemIconGroupId?: number) {
         </div>
 
         <!-- 应用盒子 -->
-        <div :style="{ marginLeft: `${panelState.panelConfig.marginX}px`, marginRight: `${panelState.panelConfig.marginX}px` }">
+        <div :class="dragActive ? 'drag-active' : ''" :style="{ marginLeft: `${panelState.panelConfig.marginX}px`, marginRight: `${panelState.panelConfig.marginX}px` }">
           <!-- 系统监控状态 -->
           <div
             v-if="panelState.panelConfig.systemMonitorShow
@@ -611,7 +758,7 @@ function handleAddItem(itemIconGroupId?: number) {
           </div>
 
           <!-- 常用：点击最多的前 10 张快捷入口 -->
-          <div v-if="panelState.panelConfig.frequentGroupShow !== false && frequentItems.length && filterItems === items" class="item-list group-section mt-[50px]">
+          <div v-if="panelState.panelConfig.frequentGroupShow !== false && frequentItems.length && filterItems === items" class="item-list group-section mt-[50px]" :style="groupSectionStyle(frequentItems.length)">
             <div class="text-white text-xl font-extrabold mb-[20px] ml-[10px] flex items-center">
               <span class="text-shadow select-none">常用</span>
             </div>
@@ -638,11 +785,12 @@ function handleAddItem(itemIconGroupId?: number) {
             handle=".group-drag-handle" :delay="350" :delay-on-touch-only="false" :touch-start-threshold="5"
             ghost-class="group-drag-ghost" chosen-class="group-drag-chosen"
             :disabled="authStore.visitMode !== VisitMode.VISIT_MODE_LOGIN || filterItems !== items"
-            @end="handleGroupDragEnd"
+            @start="dragActive = true" @end="onGroupDragEnd"
           >
           <div
             v-for="(itemGroup, itemGroupIndex) in filterItems" :key="itemGroup.id || itemGroupIndex"
             class="item-list group-section mt-[50px]"
+            :style="groupSectionStyle(itemGroup.items?.length || 0)"
             :class="itemGroup.sortStatus ? 'shadow-2xl border shadow-[0_0_30px_10px_rgba(0,0,0,0.3)]  p-[10px] rounded-2xl' : ''"
             @mouseenter="handleSetHoverStatus(itemGroupIndex, true)"
             @mouseleave="handleSetHoverStatus(itemGroupIndex, false)"
@@ -685,6 +833,7 @@ function handleAddItem(itemIconGroupId?: number) {
                   class="icon-info-box"
                   filter=".not-drag"
                   :disabled="!itemGroup.sortStatus"
+                  @start="dragActive = true" @end="dragActive = false"
                 >
                   <div v-for="item in itemGroup.items" :key="item.id" class="relative" :class="isSelectMode(itemGroup) && selectedIdSet.has(item.id as number) ? 'rounded-2xl outline outline-2 outline-emerald-400' : ''" :title="item.description" @contextmenu="(e) => handleContextMenu(e, itemGroupIndex, item)">
                     <div v-if="isSelectMode(itemGroup)" class="pointer-events-none absolute left-[6px] top-[6px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2" :class="selectedIdSet.has(item.id as number) ? 'border-emerald-400 bg-emerald-500 text-white' : 'border-white/80 bg-black/30 text-transparent'">
@@ -727,6 +876,7 @@ function handleAddItem(itemIconGroupId?: number) {
 
                   filter=".not-drag"
                   :disabled="!itemGroup.sortStatus"
+                  @start="dragActive = true" @end="dragActive = false"
                 >
                   <div v-for="item in itemGroup.items" :key="item.id" class="relative" :class="isSelectMode(itemGroup) && selectedIdSet.has(item.id as number) ? 'rounded-2xl outline outline-2 outline-emerald-400' : ''" :title="item.description" @contextmenu="(e) => handleContextMenu(e, itemGroupIndex, item)">
                     <div v-if="isSelectMode(itemGroup)" class="pointer-events-none absolute left-[6px] top-[6px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2" :class="selectedIdSet.has(item.id as number) ? 'border-emerald-400 bg-emerald-500 text-white' : 'border-white/80 bg-black/30 text-transparent'">
@@ -790,17 +940,17 @@ function handleAddItem(itemIconGroupId?: number) {
       <img
         v-if="authStore.userInfo.headImage && !accountAvatarError"
         :src="authStore.userInfo.headImage"
-        class="w-[40px] h-[40px] rounded-full object-cover shrink-0"
+        class="account-avatar w-[40px] h-[40px] rounded-full object-cover shrink-0"
         @error="accountAvatarError = true"
       >
       <div
         v-else
-        class="w-[40px] h-[40px] rounded-full shrink-0 flex items-center justify-center text-white text-lg font-bold select-none"
+        class="account-avatar w-[40px] h-[40px] rounded-full shrink-0 flex items-center justify-center text-white text-lg font-bold select-none"
         :style="{ backgroundColor: avatarColor(authStore.userInfo.username) }"
       >
         {{ avatarInitial(authStore.userInfo.name, authStore.userInfo.username) }}
       </div>
-      <div class="min-w-0">
+      <div class="account-card-text min-w-0">
         <div class="flex items-center gap-[6px]">
           <span class="text-white font-bold text-sm truncate max-w-[140px]">{{ accountDisplayName }}</span>
           <span v-if="authStore.userInfo.role === 1" class="shrink-0 rounded-full bg-amber-500/90 px-1.5 text-[10px] leading-4 text-white">{{ t('apps.userInfo.admin') }}</span>
@@ -820,7 +970,7 @@ function handleAddItem(itemIconGroupId?: number) {
         <span class="text-white">Note</span>
       </NButton>
     </div>
-    <NotePanel v-model:visible="notePanelShow" />
+    <NotePanel v-if="notePanelMounted" v-model:visible="notePanelShow" />
 
     <!-- 右键菜单 -->
     <NDropdown
@@ -863,7 +1013,7 @@ function handleAddItem(itemIconGroupId?: number) {
         </NButton>
       </NButtonGroup>
 
-      <AppStarter v-model:visible="settingModalShow" :initial-component="settingInitialApp" />
+      <AppStarter v-if="appStarterMounted" v-model:visible="settingModalShow" :initial-component="settingInitialApp" />
       <!-- <Setting v-model:visible="settingModalShow" /> -->
     </div>
 
@@ -882,7 +1032,7 @@ function handleAddItem(itemIconGroupId?: number) {
       </div>
     </NBackTop>
 
-    <EditItem v-model:visible="editItemInfoShow" :item-info="editItemInfoData" :item-group-id="currentAddItenIconGroupId" @done="handleEditSuccess" />
+    <EditItem v-if="editItemMounted" v-model:visible="editItemInfoShow" :item-info="editItemInfoData" :item-group-id="currentAddItenIconGroupId" @done="handleEditSuccess" />
 
     <!-- 弹窗 -->
     <NModal
@@ -920,10 +1070,15 @@ html {
   overflow: hidden;
   background-color: rgb(54, 54, 54);
 }
-/* Off-screen groups skip layout/paint until scrolled near. */
+/* Off-screen groups skip layout/paint until scrolled near. The
+   intrinsic size is set inline per group (icon count + style); this
+   is only a pre-render fallback. */
 .group-section {
   content-visibility: auto;
   contain-intrinsic-size: auto 320px;
+}
+.drag-active .group-section {
+  content-visibility: visible;
 }
 .group-drag-ghost {
   opacity: 0.45;
@@ -1020,6 +1175,28 @@ html {
 @media (max-width: 500px) {
   .icon-info-box{
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+
+/* Small screens: avatar-only account card so it cannot cover the
+   centred logo/clock (390px wide phones included). */
+@media (max-width: 640px) {
+  .account-card-wrap {
+    top: 8px;
+    left: 8px;
+    padding: 4px;
+    gap: 0;
+  }
+  .account-card-text {
+    display: none;
+  }
+  .account-avatar {
+    width: 34px;
+    height: 34px;
+  }
+  .note-button-wrap {
+    top: 8px;
+    right: 8px;
   }
 }
 </style>

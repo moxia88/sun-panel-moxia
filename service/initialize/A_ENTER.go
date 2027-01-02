@@ -15,6 +15,7 @@ import (
 	"sun-panel/initialize/systemSettingCache"
 	"sun-panel/initialize/userToken"
 	"sun-panel/lib/cmn"
+	"sun-panel/lib/lowresource"
 	"sun-panel/models"
 	"sun-panel/structs"
 	"time"
@@ -39,6 +40,17 @@ func InitApp() error {
 		panic(err)
 	} else {
 		global.Logger = logger
+	}
+
+	// Low-resource mode: say so at startup, and warn on a typo'd value
+	// instead of silently running in normal mode.
+	if invalid := lowresource.InvalidValue(); invalid != "" {
+		global.Logger.Warnln("Ignoring invalid SUN_PANEL_LOW_RESOURCE_MODE value:", invalid, "(use true/1/yes/on or false/0/no/off)")
+	}
+	if global.LowResourceMode {
+		global.Logger.Infoln("Low-resource mode: ON (SUN_PANEL_LOW_RESOURCE_MODE)")
+	} else {
+		global.Logger.Infoln("Low-resource mode: OFF")
 	}
 
 	// 命令行运行
@@ -121,9 +133,17 @@ func DatabaseConnect() {
 		models.Db = global.Db
 	}
 
-	database.CreateDatabase(databaseDrive, global.Db)
+	// A failed migration must stop startup: serving traffic on a
+	// half-migrated schema corrupts data quietly.
+	if err := database.CreateDatabase(databaseDrive, global.Db); err != nil {
+		global.Logger.Errorln("Database migration failed, refusing to start:", err)
+		log.Panicln("Database migration failed, refusing to start:", err)
+	}
 
-	database.NotFoundAndCreateUser(global.Db)
+	if err := database.NotFoundAndCreateUser(global.Db); err != nil {
+		global.Logger.Errorln("Initial user check failed, refusing to start:", err)
+		log.Panicln("Initial user check failed, refusing to start:", err)
+	}
 }
 
 // 命令行运行

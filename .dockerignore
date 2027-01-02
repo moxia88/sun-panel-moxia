@@ -5,6 +5,11 @@ Dockerfile
 */.*
 !.env
 !.npmrc
+# Dotfile exemptions above are the only ones the frontend build reads
+# (.env, .npmrc); src/ and public/ contain no dotfiles. Everything else
+# the build needs (package.json, pnpm-lock.yaml, index.html, vite/
+# tsconfig/tailwind/postcss configs, add-frontend-version.js, src/,
+# public/) is not excluded.
 # User data and unrelated trees never belong in the build context.
 # (prebuilt/ stays: Dockerfile.offline needs it.)
 conf

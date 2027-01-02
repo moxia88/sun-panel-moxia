@@ -113,6 +113,7 @@ function handleImageError() {
             class="object-contain"
             :style="imageStyle"
             loading="lazy"
+            decoding="async"
             referrerpolicy="no-referrer"
             @load="handleImageLoad"
             @error="handleImageError"

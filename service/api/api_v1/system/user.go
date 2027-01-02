@@ -4,6 +4,7 @@ import (
 	"sun-panel/api/api_v1/common/apiData/systemApiStructs"
 	"sun-panel/api/api_v1/common/apiReturn"
 	"sun-panel/api/api_v1/common/base"
+	"sun-panel/api/api_v1/middleware"
 	"sun-panel/global"
 	"sun-panel/lib/cmn"
 	"sun-panel/models"
@@ -69,8 +70,10 @@ func (a *UserApi) UpdateInfo(c *gin.Context) {
 	})
 	// 删除缓存
 	global.UserToken.Delete(userInfo.Token)
+	middleware.InvalidatePublicUserCache()
 	if err != nil {
 		apiReturn.ErrorDatabase(c, err.Error())
+		return
 	}
 	apiReturn.Success(c)
 }
@@ -91,10 +94,12 @@ func (a *UserApi) UpdatePasssword(c *gin.Context) {
 	}
 	userInfo, _ := base.GetCurrentUserInfo(c)
 	mUser := models.User{}
+	oldToken := userInfo.Token
 	if v, err := mUser.GetUserInfoByUid(userInfo.ID); err != nil {
 		apiReturn.ErrorParamFomat(c, err.Error())
 		return
 	} else {
+		oldToken = v.Token
 		if v.Password != cmn.PasswordEncryption(params.OldPassword) {
 			// 旧密码不正确
 			apiReturn.ErrorByCode(c, 1007)
@@ -109,8 +114,9 @@ func (a *UserApi) UpdatePasssword(c *gin.Context) {
 		apiReturn.ErrorDatabase(c, res.Error.Error())
 		return
 	}
-	// 删除token
-	global.UserToken.Delete(userInfo.Token)
+	// Revoke every existing session: the old password's logins must not
+	// survive in the token caches or the persisted session table.
+	global.RevokeUserSessions(userInfo.ID, oldToken)
 	apiReturn.Success(c)
 }
 

@@ -7,7 +7,10 @@ on:
 
 concurrency:
   group: docker-publish-${{ github.ref }}
-  cancel-in-progress: true
+  # Queue instead of cancelling: a cancelled older run could otherwise
+  # finish pushing after a newer one and overwrite latest in one
+  # registry but not the other.
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -29,16 +32,27 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # latest only from main; a workflow_dispatch on another branch
+      # publishes sha tags only and cannot move latest.
+      - id: tags
+        shell: bash
+        run: |
+          {
+            echo "tags<<EOF"
+            if [ "${{ github.ref }}" = "refs/heads/main" ]; then
+              echo "ghcr.io/moxia88/sun-panel-moxia:latest"
+              echo "moxia88/sun-panel-moxia:latest"
+            fi
+            echo "ghcr.io/moxia88/sun-panel-moxia:${{ github.sha }}"
+            echo "moxia88/sun-panel-moxia:${{ github.sha }}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ghcr.io/moxia88/sun-panel-moxia:latest
-            ghcr.io/moxia88/sun-panel-moxia:${{ github.sha }}
-            moxia88/sun-panel-moxia:latest
-            moxia88/sun-panel-moxia:${{ github.sha }}
+          tags: ${{ steps.tags.outputs.tags }}
           build-args: |
             BASE_IMAGE_PREFIX=docker.io/library/
             NPM_REGISTRY=https://registry.npmjs.org

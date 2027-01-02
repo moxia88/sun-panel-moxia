@@ -6,7 +6,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"sun-panel/api/api_v1/common/apiData/commonApiStructs"
@@ -23,8 +22,6 @@ import (
 )
 
 type FileApi struct{}
-
-var imageNameRe = regexp.MustCompile(`[A-Za-z0-9._-]+\.(?:png|jpg|jpeg|gif|webp|svg|ico|bmp|avif)`)
 
 func (a *FileApi) UploadImg(c *gin.Context) {
 	userInfo, _ := base.GetCurrentUserInfo(c)
@@ -52,16 +49,23 @@ func (a *FileApi) UploadImg(c *gin.Context) {
 		}
 		fileName := cmn.Md5(fmt.Sprintf("%s%s", f.Filename, time.Now().String()))
 		fildDir := fmt.Sprintf("%s/%d/%d/%d/", configUpload, time.Now().Year(), time.Now().Month(), time.Now().Day())
-		isExist, _ := cmn.PathExists(fildDir)
-		if !isExist {
-			os.MkdirAll(fildDir, os.ModePerm)
+		if err := os.MkdirAll(fildDir, os.ModePerm); err != nil {
+			apiReturn.Error(c, "upload failed: "+err.Error())
+			return
 		}
 		filepath := fmt.Sprintf("%s%s%s", fildDir, fileName, fileExt)
-		c.SaveUploadedFile(f, filepath)
+		if err := c.SaveUploadedFile(f, filepath); err != nil {
+			apiReturn.Error(c, "upload failed: "+err.Error())
+			return
+		}
 
 		// 像数据库添加记录
 		mFile := models.File{}
-		mFile.AddFile(userInfo.ID, f.Filename, fileExt, filepath)
+		if _, err := mFile.AddFile(userInfo.ID, f.Filename, fileExt, filepath); err != nil {
+			os.Remove(filepath)
+			apiReturn.ErrorDatabase(c, err.Error())
+			return
+		}
 		apiReturn.SuccessData(c, gin.H{
 			"imageUrl": normalizeWebPath(filepath),
 		})
@@ -82,17 +86,20 @@ func (a *FileApi) UploadFiles(c *gin.Context) {
 	files := form.File["files[]"]
 	errFiles := []string{}
 	succMap := map[string]string{}
+	// Same image-only whitelist as UploadImg: uploads are served back
+	// from /uploads/, so arbitrary types (html/js/...) must not land there.
+	agreeExts := []string{".png", ".jpg", ".gif", ".jpeg", ".webp", ".svg", ".ico"}
 	for _, f := range files {
-		if f.Size > 20<<20 {
+		fileExt := strings.ToLower(path.Ext(f.Filename))
+		if f.Size > 20<<20 || !cmn.InArray(agreeExts, fileExt) {
 			errFiles = append(errFiles, f.Filename)
 			continue
 		}
-		fileExt := strings.ToLower(path.Ext(f.Filename))
 		fileName := cmn.Md5(fmt.Sprintf("%s%s", f.Filename, time.Now().String()))
 		fildDir := fmt.Sprintf("%s/%d/%d/%d/", configUpload, time.Now().Year(), time.Now().Month(), time.Now().Day())
-		isExist, _ := cmn.PathExists(fildDir)
-		if !isExist {
-			os.MkdirAll(fildDir, os.ModePerm)
+		if err := os.MkdirAll(fildDir, os.ModePerm); err != nil {
+			errFiles = append(errFiles, f.Filename)
+			continue
 		}
 		filepath := fmt.Sprintf("%s%s%s", fildDir, fileName, fileExt)
 		if c.SaveUploadedFile(f, filepath) != nil {
@@ -101,7 +108,11 @@ func (a *FileApi) UploadFiles(c *gin.Context) {
 			// 成功
 			// 像数据库添加记录
 			mFile := models.File{}
-			mFile.AddFile(userInfo.ID, f.Filename, fileExt, filepath)
+			if _, err := mFile.AddFile(userInfo.ID, f.Filename, fileExt, filepath); err != nil {
+				os.Remove(filepath)
+				errFiles = append(errFiles, f.Filename)
+				continue
+			}
 			succMap[f.Filename] = normalizeWebPath(filepath)
 		}
 	}
@@ -274,14 +285,6 @@ func (a *FileApi) CleanupUnusedIcons(c *gin.Context) {
 	collect(scope(global.Db.Model(&models.Notice{})), "title")
 	collect(scope(global.Db.Model(&models.Notice{})), "content")
 	collect(scope(global.Db.Model(&models.Notice{})), "url")
-	joined := strings.ReplaceAll(strings.Join(refs, "\n"), "\\", "/")
-	// Extract every referenced image basename once into a set. The old
-	// per-candidate strings.Contains over the whole joined blob was
-	// O(candidates x references) — quadratic on large libraries.
-	referenced := map[string]bool{}
-	for _, m := range imageNameRe.FindAllString(joined, -1) {
-		referenced[m] = true
-	}
 
 	uploadRoot := filepath.Clean(global.Config.GetValueString("base", "source_path"))
 	uploadRootAbs, _ := filepath.Abs(uploadRoot)
@@ -396,12 +399,25 @@ func (a *FileApi) CleanupUnusedIcons(c *gin.Context) {
 		})
 	}
 
+	// Match candidate names against all references in one pass.
+	// Case-insensitive and URL-escape aware (ABC123.PNG, "my icon.png",
+	// Chinese names): a referenced file must never be deleted.
+	names := make([]string, 0, len(order)*2)
+	for _, key := range order {
+		item := candidates[key]
+		names = append(names, filepath.Base(item.Path))
+		if item.FileName != "" {
+			names = append(names, item.FileName)
+		}
+	}
+	referenced := referencedNames(names, refs)
+
 	var unused []*candidate
 	var totalSize int64
 	usedCount := 0
 	for _, key := range order {
 		item := candidates[key]
-		if referenced[filepath.Base(item.Path)] {
+		if referenced[filepath.Base(item.Path)] || referenced[item.FileName] {
 			usedCount++
 			continue
 		}

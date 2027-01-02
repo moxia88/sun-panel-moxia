@@ -19,6 +19,8 @@ declare namespace Panel {
         urls?: ItemUrl[]
         description?: string
         clickCount?: number
+        // Display-only fallback set on frequent-group copies; never saved.
+        frequentDomain?: string
         tags?: string[]
         openMethod: number
         itemIconGroupId ?:number

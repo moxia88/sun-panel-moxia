@@ -136,6 +136,23 @@ func (r *RedisCacheStruct[T]) Delete(k string) {
 	r.Redis.HDel(r.Ctx, r.HashKey, k)
 }
 
+// DeleteWhere removes every entry whose value matches.
+func (r *RedisCacheStruct[T]) DeleteWhere(match func(k string, v T) bool) {
+	fields, err := r.Redis.HGetAll(r.Ctx, r.HashKey).Result()
+	if err != nil {
+		return
+	}
+	for k, raw := range fields {
+		value := RedisValue[T]{}
+		if err := json.Unmarshal([]byte(raw), &value); err != nil {
+			continue
+		}
+		if match(k, value.Value) {
+			r.Redis.HDel(r.Ctx, r.HashKey, k)
+		}
+	}
+}
+
 // Add() 加入缓存
 // func (r *RedisCacheStruct[T]) Add(k string, v T, d time.Duration) {
 // 	c.gocahce.Add(k, x, d)

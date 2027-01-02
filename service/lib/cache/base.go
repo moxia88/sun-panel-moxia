@@ -23,6 +23,9 @@ type Cacher[T any] interface {
 	// 删除
 	Delete(k string)
 
+	// 删除所有值满足 match 的条目（按值删，如吊销某用户全部会话）
+	DeleteWhere(match func(k string, v T) bool)
+
 	// 只有在给定Key项尚未存在，或者现有项已过期时，才能将项添加到缓存中。否则返回错误。
 	// Add(k string, v T, d time.Duration)
 	// IncrementInt(k string, n int) (num int, err error)
