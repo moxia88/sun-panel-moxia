@@ -27,7 +27,10 @@ type ItemIcon struct {
 	Sort            int                    `gorm:"type:int(11);index:idx_item_icon_user_group_sort,priority:3" json:"sort"`
 	ItemIconGroupId int                    `gorm:"index:idx_item_icon_user_group_sort,priority:2" json:"itemIconGroupId"`
 	UserId          uint                   `gorm:"index:idx_item_icon_user_group_sort,priority:1" json:"userId"`
-	User            User                   `json:"user"`
+	// Never serialized: the frontend/extension do not read item.user
+	// (the extension even deletes it before sending a card back), and
+	// it bloated every getListAll response with an empty user object.
+	User User `json:"-"`
 }
 
 func (m *ItemIcon) DeleteByItemIconGroupIds(db *gorm.DB, userId uint, itemIconGroupIds []uint) (err error) {
