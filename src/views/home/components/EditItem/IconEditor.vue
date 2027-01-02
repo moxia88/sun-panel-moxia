@@ -453,7 +453,7 @@ const handleUploadFinish = ({
                   :title="icon"
                   @click="handleSelectCommonIcon(icon)"
                 >
-                  <img :src="commonIconUrl(icon)" class="h-[22px] w-[22px]" :alt="icon">
+                  <img loading="lazy" decoding="async" :src="commonIconUrl(icon)" class="h-[22px] w-[22px]" :alt="icon">
                 </button>
               </div>
               <div class="mt-[12px]">
@@ -477,7 +477,7 @@ const handleUploadFinish = ({
                   <div class="flex max-h-[120px] flex-wrap gap-[6px] overflow-y-auto pr-[2px]">
                     <span v-for="icon in localIcons.slice(0, 24)" :key="icon.id" class="flex items-center gap-[4px] rounded-full border border-slate-200 py-[2px] pl-[4px] pr-[6px]">
                       <button type="button" class="flex items-center gap-[4px]" :title="icon.src" @click="selectLocalIcon(icon)">
-                        <img :src="icon.src" class="h-[18px] w-[18px] rounded object-contain" alt="">
+                        <img loading="lazy" decoding="async" :src="icon.src" class="h-[18px] w-[18px] rounded object-contain" alt="">
                         <span class="max-w-[90px] truncate text-xs text-slate-600">{{ localIconLabel(icon) }}</span>
                       </button>
                       <button type="button" class="text-xs text-slate-400 hover:text-red-500" title="delete" @click="deleteLocalIcon(icon)">🗑</button>
@@ -491,7 +491,7 @@ const handleUploadFinish = ({
                     :title="icon.title" :disabled="!!sucaiSavingId"
                     @click="handleSelectSucaiIcon(icon)"
                   >
-                    <img :src="icon.preview" class="h-[26px] w-[26px] object-contain" :alt="icon.title">
+                    <img loading="lazy" decoding="async" :src="icon.preview" class="h-[26px] w-[26px] object-contain" :alt="icon.title">
                   </button>
                 </div>
                 <div class="mt-[6px] text-xs text-slate-400">{{ iconSearchSource === 'icons8' ? $t('iconItem.icons8Tip') : $t('iconItem.sucaiTip') }}</div>

@@ -24,9 +24,9 @@ type ItemIcon struct {
 	TagsJson        string                 `gorm:"type:text" json:"-"`
 	Tags            []string               `gorm:"-" json:"tags,omitempty"`
 	OpenMethod      int                    `gorm:"type:tinyint(1)" json:"openMethod"`
-	Sort            int                    `gorm:"type:int(11)" json:"sort"`
-	ItemIconGroupId int                    `json:"itemIconGroupId"`
-	UserId          uint                   `json:"userId"`
+	Sort            int                    `gorm:"type:int(11);index:idx_item_icon_user_group_sort,priority:3" json:"sort"`
+	ItemIconGroupId int                    `gorm:"index:idx_item_icon_user_group_sort,priority:2" json:"itemIconGroupId"`
+	UserId          uint                   `gorm:"index:idx_item_icon_user_group_sort,priority:1" json:"userId"`
 	User            User                   `json:"user"`
 }
 

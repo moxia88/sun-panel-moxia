@@ -1,5 +1,5 @@
 import CryptoJS from 'crypto-js'
-import moment from 'moment'
+import { formatDateTime } from '@/utils/cmn'
 
 const VERSION = 2 // 当前配置文件版本（v2 增加 urls 多链接）
 const ALLOW_LOW_VERSION = 1 // 最小支持的配置文件版本号
@@ -60,7 +60,7 @@ export function exportJson(appVersion?: string): ExportJsonResult {
   const jsonData: JsonStructure = {
     version: VERSION,
     appName: APPNAME,
-    exportTime: moment().format('YYYY-MM-DD HH:mm:ss'),
+    exportTime: formatDateTime(new Date()),
     appVersion: appVersion || '',
     md5: '',
   }
@@ -85,7 +85,7 @@ export function exportJson(appVersion?: string): ExportJsonResult {
         const blob = new Blob([jsonString], { type: 'application/json' })
         const link = document.createElement('a')
         link.href = URL.createObjectURL(blob)
-        link.download = `SunPanel-Data${moment().format('YYYYMMDDHHmm')}.sun-panel.json`
+        link.download = `SunPanel-Data${formatDateTime(new Date(), 'YYYYMMDDHHmm')}.sun-panel.json`
         link.click()
       }
     },

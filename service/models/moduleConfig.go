@@ -8,8 +8,8 @@ import (
 
 type ModuleConfig struct {
 	BaseModel
-	UserId    uint                   `gorm:"index" json:"userId"`
-	Name      string                 `gorm:"type:varchar(255)" json:"name"`
+	UserId    uint                   `gorm:"index:idx_module_config_user_name,priority:1" json:"userId"`
+	Name      string                 `gorm:"type:varchar(255);index:idx_module_config_user_name,priority:2" json:"name"`
 	ValueJson string                 `gorm:"type:text" json:"-"`
 	Value     map[string]interface{} `gorm:"-" json:"value"`
 }

@@ -1,7 +1,19 @@
 **/node_modules
-*/node_modules
 node_modules
 Dockerfile
 .*
 */.*
 !.env
+!.npmrc
+# User data and unrelated trees never belong in the build context.
+# (prebuilt/ stays: Dockerfile.offline needs it.)
+conf
+uploads
+database
+runtime
+doc
+tools
+dist
+package-lock.json
+*.zip
+*.log

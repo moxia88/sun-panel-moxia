@@ -30,8 +30,12 @@ export const usePanelState = defineStore('panel', {
     updatePanelConfigByCloud() {
       getUserConfig<Panel.userConfig>().then((res) => {
         if (res.code === 0) {
-          this.panelConfig = { ...defaultStatePanelConfig(), ...res.data.panel }
-          this.panelConfig.footerHtml = sanitizeFooterHtml(this.panelConfig.footerHtml)
+          const next = { ...defaultStatePanelConfig(), ...res.data.panel }
+          next.footerHtml = sanitizeFooterHtml(next.footerHtml)
+          // Replacing the whole object re-renders every icon; skip when
+          // the cloud config is identical to what is already shown.
+          if (JSON.stringify(next) !== JSON.stringify(this.panelConfig))
+            this.panelConfig = next
         }
         else
           this.resetPanelConfig() // 重置恢复默认

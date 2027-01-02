@@ -17,14 +17,12 @@ func SearchIcons8(keyword string) ([]Icon, error) {
 	if keyword == "" {
 		return nil, errors.New("keyword is empty")
 	}
-	if cached, ok := searchCache.Load("icons8:" + keyword); ok {
-		entry := cached.(cacheEntry)
-		if time.Since(entry.at) < 10*time.Minute {
-			return entry.icons, nil
-		}
+	if entry, ok := searchCache.get("icons8:"+keyword, 10*time.Minute); ok {
+		return entry.icons, entry.err
 	}
 	doc, err := fetchPage("https://igoutu.cn/icons/set/" + url.PathEscape(keyword))
 	if err != nil {
+		searchCache.put("icons8:"+keyword, cacheEntry{err: err, at: time.Now()})
 		return nil, err
 	}
 	icons := []Icon{}
@@ -47,6 +45,6 @@ func SearchIcons8(keyword string) ([]Icon, error) {
 		})
 		return true
 	})
-	searchCache.Store("icons8:"+keyword, cacheEntry{icons: icons, at: time.Now()})
+	searchCache.put("icons8:"+keyword, cacheEntry{icons: icons, at: time.Now()})
 	return icons, nil
 }

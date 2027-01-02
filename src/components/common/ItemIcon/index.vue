@@ -124,7 +124,7 @@ function handleImageError() {
           :size="props.size"
           :style="{ backgroundColor: (forceBackground ?? itemIcon.backgroundColor) || defaultBackground, borderRadius: iconRadius }"
         >
-          <img v-if="commonIconUrl(itemIcon.text)" :src="commonIconUrl(itemIcon.text)" :style="{ width: `${Math.max(10, 35 + (itemIcon.iconScale || 0))}px`, height: `${Math.max(10, 35 + (itemIcon.iconScale || 0))}px` }" style="filter: invert(1)" :alt="itemIcon.text">
+          <img v-if="commonIconUrl(itemIcon.text)" loading="lazy" decoding="async" :src="commonIconUrl(itemIcon.text)" :style="{ width: `${Math.max(10, 35 + (itemIcon.iconScale || 0))}px`, height: `${Math.max(10, 35 + (itemIcon.iconScale || 0))}px` }" style="filter: invert(1)" :alt="itemIcon.text">
           <SvgIconOnline v-else style="font-size: 35px;" :icon="itemIcon.text" />
         </NAvatar>
       </template>

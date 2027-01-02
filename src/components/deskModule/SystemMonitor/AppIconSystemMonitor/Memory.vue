@@ -22,7 +22,20 @@ function formatMemorySize(v: number): string {
   return bytesToSize(v)
 }
 
+let inFlight = false
 async function getData() {
+  if (inFlight || document.hidden)
+    return
+  inFlight = true
+  try {
+    await fetchData()
+  }
+  finally {
+    inFlight = false
+  }
+}
+
+async function fetchData() {
   try {
     const { data, code } = await getMemonyState<SystemMonitor.MemoryInfo>()
     if (code === 0)

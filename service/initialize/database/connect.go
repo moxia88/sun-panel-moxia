@@ -4,6 +4,8 @@ import (
 	"log"
 	"os"
 	"path"
+	"strconv"
+	"strings"
 	"sun-panel/lib/cmn"
 	"sun-panel/models"
 	"time"
@@ -81,12 +83,33 @@ func (d *SQLiteConfig) Connect() (db *gorm.DB, err error) {
 			}
 		}
 
-		db, err = gorm.Open(sqlite.Open(filePath), &gorm.Config{
-			Logger: GetLogger(),
+		// WAL + NORMAL synchronous: readers no longer block the single
+		// writer and commits skip the per-transaction fsync of FULL mode
+		// (a power loss can drop the last transactions but cannot corrupt
+		// the database). busy_timeout turns lock contention into a short
+		// wait instead of "database is locked" errors.
+		low := strings.ToLower(os.Getenv("SUN_PANEL_LOW_RESOURCE_MODE"))
+		cacheKB, maxOpen := -8000, 4
+		if low == "true" || low == "1" || low == "yes" {
+			cacheKB, maxOpen = -2000, 2
+		}
+		dsn := filePath + "?_journal_mode=WAL&_synchronous=NORMAL&_busy_timeout=5000" +
+			"&_cache_size=" + strconv.Itoa(cacheKB) + "&_txlock=immediate"
+		db, err = gorm.Open(sqlite.Open(dsn), &gorm.Config{
+			Logger:                 GetLogger(),
+			PrepareStmt:            true,
+			SkipDefaultTransaction: true,
 			NamingStrategy: schema.NamingStrategy{
 				SingularTable: true,
 			},
 		})
+		if err == nil {
+			if sqlDb, e := db.DB(); e == nil {
+				sqlDb.SetMaxOpenConns(maxOpen)
+				sqlDb.SetMaxIdleConns(2)
+				sqlDb.SetConnMaxLifetime(0)
+			}
+		}
 	}
 
 	return

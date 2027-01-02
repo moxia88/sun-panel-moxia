@@ -6,20 +6,36 @@ const props = defineProps<{
   componentName: string | null
 }>()
 const loading = shallowRef(false)
-const dynamicComponent = shallowRef('')
+const dynamicComponent = shallowRef<any>('')
+
+// Cache async component definitions per app so switching back does not
+// recreate (and remount) them; KeepAlive below preserves their state and
+// avoids repeating scan requests (icon fill / cleanup / link check).
+const componentCache = new Map<string, any>()
 
 function updateComponent() {
+  const name = props.componentName
+  if (!name) {
+    dynamicComponent.value = ''
+    return
+  }
+  const cached = componentCache.get(name)
+  if (cached) {
+    dynamicComponent.value = cached
+    return
+  }
   loading.value = true
-  dynamicComponent.value = defineAsyncComponent(() =>
-    import(`../../apps/${props.componentName}/index.vue`)
+  const comp = defineAsyncComponent(() =>
+    import(`../../apps/${name}/index.vue`)
       .finally(() => {
         loading.value = false
       }).catch(() => {
-      // 组件不存在
         dynamicComponent.value = ''
         return null
       }),
   )
+  componentCache.set(name, comp)
+  dynamicComponent.value = comp
 }
 
 watch(() => props.componentName, () => {
@@ -34,11 +50,10 @@ onMounted(() => {
 <template>
   <div class="h-full">
     <NSpin :show="loading" style="height: 100%;" content-style="height: 100%;" :delay="500" description="loading...">
-      <component :is="dynamicComponent" v-if="dynamicComponent" />
-      <!-- <component :is="getComponent(componentName || '')" v-if="dynamicComponent" /> -->
-      <div
-        v-else-if="!dynamicComponent"
-      >
+      <KeepAlive v-if="dynamicComponent" :max="6">
+        <component :is="dynamicComponent" :key="props.componentName || ''" />
+      </KeepAlive>
+      <div v-else>
         Component not found!
       </div>
     </NSpin>

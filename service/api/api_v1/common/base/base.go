@@ -31,8 +31,8 @@ const (
 )
 
 // 验证输入是否有效并返回错误
-func validateInputStruct(params interface{}) (errMsg string, err error) {
-	var validate = validator.New()
+var sharedValidator = func() *validator.Validate {
+	validate := validator.New()
 	//通过label标签返回自定义错误内容
 	validate.RegisterTagNameFunc(func(field reflect.StructField) string {
 		label := field.Tag.Get("label")
@@ -46,6 +46,11 @@ func validateInputStruct(params interface{}) (errMsg string, err error) {
 	validate.RegisterValidation("trimmedRequired", func(fl validator.FieldLevel) bool {
 		return strings.TrimSpace(fl.Field().String()) != ""
 	})
+	return validate
+}()
+
+func validateInputStruct(params interface{}) (errMsg string, err error) {
+	validate := sharedValidator
 
 	if err = validate.Struct(params); err != nil {
 		trans := validateTransInit(validate)

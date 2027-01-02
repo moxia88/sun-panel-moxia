@@ -9,8 +9,8 @@ type ItemIconGroup struct {
 	Icon        string `json:"icon"`
 	Title       string `gorm:"type:varchar(255)" json:"title"`
 	Description string `gorm:"type:varchar(1000)" json:"description"`
-	Sort        int    `gorm:"type:int(11)" json:"sort"`
-	UserId      uint   `json:"userId"`
+	Sort        int    `gorm:"type:int(11);index:idx_item_group_user_sort,priority:2" json:"sort"`
+	UserId      uint   `gorm:"index:idx_item_group_user_sort,priority:1" json:"userId"`
 	User        User   `json:"user"`
 }
 

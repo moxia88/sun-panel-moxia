@@ -1,4 +1,3 @@
-import moment from 'moment'
 import { h } from 'vue'
 import type { NotificationReactive } from 'naive-ui'
 import { NButton, createDiscreteApi } from 'naive-ui'
@@ -17,15 +16,27 @@ const { notification } = createDiscreteApi(['notification'])
  * @param format 时间格式 默认：'YYYY-MM-DD HH:mm:ss'
  * @returns string
  */
-export function buildTimeString(format?: string): string {
-  if (!format)
-    format = 'YYYY-MM-DD HH:mm:ss'
+function pad2(n: number) {
+  return String(n).padStart(2, '0')
+}
 
-  return moment().format(format)
+export function formatDateTime(date: Date, format = 'YYYY-MM-DD HH:mm:ss'): string {
+  return format
+    .replace('YYYY', String(date.getFullYear()))
+    .replace('MM', pad2(date.getMonth() + 1))
+    .replace('DD', pad2(date.getDate()))
+    .replace('HH', pad2(date.getHours()))
+    .replace('mm', pad2(date.getMinutes()))
+    .replace('ss', pad2(date.getSeconds()))
+}
+
+export function buildTimeString(format?: string): string {
+  return formatDateTime(new Date(), format)
 }
 
 export function timeFormat(timeString?: string) {
-  return moment(timeString).format('YYYY-MM-DD HH:mm:ss')
+  const date = timeString ? new Date(timeString.replace(' ', 'T')) : new Date()
+  return Number.isNaN(date.getTime()) ? (timeString || '') : formatDateTime(date)
 }
 
 /**

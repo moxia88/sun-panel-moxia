@@ -228,4 +228,14 @@ come from the configured mirrors).
   (/api/file/uploadImg), set by URL, or cleared via /user/updateInfo
   (headImage); the card updates immediately.
 
-- CI note (2027-01-02): Docker `latest` was overwritten by an older queued build; this commit rebuilds `latest` from current main. Adding a workflow concurrency group is pending a token with Workflows permission.
+- Performance pass (2027-01-02): SQLite WAL + synchronous=NORMAL +
+  busy_timeout + bounded pool, composite indexes via AutoMigrate,
+  getListAll aggregate endpoint (homepage 1+N requests -> 2), gzip +
+  immutable asset caching, bounded icon-search cache with negative
+  caching, shared HTTP transports, worker pools for icon fill/link
+  check, log rotation, dead Result/markdown/KaTeX/moment removal,
+  lazy pinyin + async low-frequency panels, vendor chunking,
+  content-visibility groups, Docker layer/cache rework and
+  linux/amd64+arm64 CI. Optional SUN_PANEL_LOW_RESOURCE_MODE=true
+  shrinks SQLite cache/pool and icon concurrency. Full report:
+  PERFORMANCE_OPTIMIZATION.md.

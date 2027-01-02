@@ -17,7 +17,20 @@ const props = defineProps<Prop>()
 let timer: NodeJS.Timer
 const cpuState = ref<SystemMonitor.CPUInfo | null>(null)
 
+let inFlight = false
 async function getData() {
+  if (inFlight || document.hidden)
+    return
+  inFlight = true
+  try {
+    await fetchData()
+  }
+  finally {
+    inFlight = false
+  }
+}
+
+async function fetchData() {
   try {
     const { data, code } = await getCpuState<SystemMonitor.CPUInfo>()
     if (code === 0)

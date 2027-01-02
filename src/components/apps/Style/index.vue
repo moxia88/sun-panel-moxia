@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import type { UploadFileInfo } from 'naive-ui'
 import { NButton, NCard, NColorPicker, NGrid, NGridItem, NInput, NInputGroup, NPopconfirm, NSelect, NSlider, NSwitch, NUpload, NUploadDragger, useMessage } from 'naive-ui'
 import { useAuthStore, usePanelState } from '@/store'
@@ -30,7 +30,6 @@ const iconShapeOptions = [
   { label: '自定义圆角', value: 'custom' },
 ]
 
-const isSaveing = ref(false)
 
 const iconTypeOptions = [
   {
@@ -54,17 +53,24 @@ const maxWidthUnitOption = [
   },
 ]
 
-watch(panelState.panelConfig, () => {
-  if (!isSaveing.value) {
-    isSaveing.value = true
-
-    setTimeout(() => {
-      panelState.recordState()// 本地记录
-      isSaveing.value = false
-      uploadCloud()
-    }, 1000)
+// Trailing debounce: dragging a slider used to save + toast every second.
+// Watching through a getter keeps working after the config object is
+// replaced (cloud refresh / reset).
+let saveTimer: ReturnType<typeof setTimeout> | null = null
+function flushSave() {
+  if (saveTimer) {
+    clearTimeout(saveTimer)
+    saveTimer = null
+    panelState.recordState()
+    uploadCloud()
   }
-})
+}
+watch(() => panelState.panelConfig, () => {
+  if (saveTimer)
+    clearTimeout(saveTimer)
+  saveTimer = setTimeout(flushSave, 800)
+}, { deep: true })
+onBeforeUnmount(flushSave)
 
 function handleUploadBackgroundFinish({
   file,
@@ -80,9 +86,7 @@ function handleUploadBackgroundFinish({
 
 function uploadCloud() {
   setUserConfig({ panel: panelState.panelConfig }).then((res) => {
-    if (res.code === 0)
-      ms.success(t('apps.baseSettings.configSaved'))
-    else
+    if (res.code !== 0)
       ms.error(t('apps.baseSettings.configFailed', { message: res.msg }))
   })
 }

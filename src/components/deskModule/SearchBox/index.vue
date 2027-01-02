@@ -6,7 +6,7 @@ import { useModuleConfig } from '@/store/modules'
 import { useAuthStore } from '@/store'
 import { VisitMode } from '@/enums/auth'
 import { t } from '@/locales'
-import { matchesKeyword } from '@/utils/pinyinSearch'
+import { ensurePinyinLoaded, matchesKeyword } from '@/utils/pinyinSearch'
 
 import SvgSrcBaidu from '@/assets/search_engine_svg/baidu.svg'
 import SvgSrcBing from '@/assets/search_engine_svg/bing.svg'
@@ -192,6 +192,7 @@ function handleRestoreEngines() {
 }
 
 const onFocus = (): void => {
+  ensurePinyinLoaded()
   isFocused.value = true
 }
 
@@ -287,9 +288,13 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
+let searchEmitTimer: ReturnType<typeof setTimeout> | null = null
 const handleItemSearch = () => {
   activeIndex.value = 0
-  emits('itemSearch', searchTerm.value)
+  // Coalesce keystrokes: the homepage filter scans every bookmark.
+  if (searchEmitTimer)
+    clearTimeout(searchEmitTimer)
+  searchEmitTimer = setTimeout(() => emits('itemSearch', searchTerm.value), 100)
 }
 
 function handleClearSearchTerm() {

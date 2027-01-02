@@ -9,7 +9,7 @@ import (
 // 系统设置
 type SystemSetting struct {
 	ID          uint   `gorm:"primaryKey"`
-	ConfigName  string `gorm:"type:varchar(50)"`
+	ConfigName  string `gorm:"type:varchar(50);index" json:"configName"`
 	ConfigValue string `gorm:"type:text"`
 }
 

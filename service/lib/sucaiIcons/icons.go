@@ -11,11 +11,29 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
 )
+
+// One shared transport/client for all icon-site requests: a fresh
+// Transport per search leaked idle connections (no IdleConnTimeout) and
+// forced a new TLS handshake every time.
+var sharedTransport = &http.Transport{
+	Proxy: http.ProxyFromEnvironment,
+	DialContext: (&net.Dialer{
+		Timeout:   5 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}).DialContext,
+	TLSHandshakeTimeout:   10 * time.Second,
+	ResponseHeaderTimeout: 10 * time.Second,
+	ExpectContinueTimeout: 1 * time.Second,
+	MaxIdleConns:          32,
+	MaxIdleConnsPerHost:   4,
+	IdleConnTimeout:       90 * time.Second,
+}
+
+var sharedClient = &http.Client{Timeout: 20 * time.Second, Transport: sharedTransport}
 
 const baseURL = "https://icon.sucai999.com"
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
@@ -32,18 +50,7 @@ func fetchPage(pageURL string) (*goquery.Document, error) {
 	if strings.Contains(pageURL, "igoutu.cn") {
 		source = "igoutu"
 	}
-	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   5 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 10 * time.Second,
-		ExpectContinueTimeout: 1 * time.Second,
-		MaxIdleConnsPerHost:   4,
-	}
-	client := &http.Client{Timeout: 20 * time.Second, Transport: transport}
+	client := sharedClient
 
 	var resp *http.Response
 	var lastErr error
@@ -97,27 +104,18 @@ func fetchPage(pageURL string) (*goquery.Document, error) {
 // Search queries the public sucai999 (菜鸟图标) search page. The site has no
 // public API; results are parsed from its server-rendered search page,
 // which needs no login. Only the first page is returned, capped.
-var searchCache sync.Map // keyword -> cacheEntry
-
-type cacheEntry struct {
-	icons []Icon
-	at    time.Time
-}
-
 func Search(keyword string) ([]Icon, error) {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return nil, errors.New("keyword is empty")
 	}
-	if cached, ok := searchCache.Load("sucai:" + keyword); ok {
-		entry := cached.(cacheEntry)
-		if time.Since(entry.at) < 10*time.Minute {
-			return entry.icons, nil
-		}
+	if entry, ok := searchCache.get("sucai:"+keyword, 10*time.Minute); ok {
+		return entry.icons, entry.err
 	}
 	searchURL := baseURL + "/s-" + url.PathEscape(keyword) + "-1.html"
 	doc, err := fetchPage(searchURL)
 	if err != nil {
+		searchCache.put("sucai:"+keyword, cacheEntry{err: err, at: time.Now()})
 		return nil, err
 	}
 	icons := []Icon{}
@@ -144,7 +142,7 @@ func Search(keyword string) ([]Icon, error) {
 		})
 		return true
 	})
-	searchCache.Store("sucai:"+keyword, cacheEntry{icons: icons, at: time.Now()})
+	searchCache.put("sucai:"+keyword, cacheEntry{icons: icons, at: time.Now()})
 	return icons, nil
 }
 

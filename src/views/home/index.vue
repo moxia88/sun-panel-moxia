@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { VueDraggable } from 'vue-draggable-plus'
 import { NBackTop, NButton, NButtonGroup, NDropdown, NModal, NSkeleton, NSpin, useDialog, useMessage } from 'naive-ui'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { AppIcon, AppStarter, EditItem, NotePanel } from './components'
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue'
+import { AppIcon } from './components'
 import { Clock, SearchBox, SystemMonitor } from '@/components/deskModule'
 import { SvgIcon } from '@/components/common'
-import { deletes, edit, getListByGroupId, recordClick, saveSort } from '@/api/panel/itemIcon'
+import { deletes, edit, getListAll, recordClick, saveSort } from '@/api/panel/itemIcon'
 import { getList as getGroupList, saveSort as saveGroupSort } from '@/api/panel/itemIconGroup'
 
 import { setTitle, updateLocalUserInfo } from '@/utils/cmn'
@@ -16,6 +16,11 @@ import { router } from '@/router'
 import { t } from '@/locales'
 import { matchesKeyword } from '@/utils/pinyinSearch'
 import { avatarColor, avatarInitial } from '@/utils/avatar'
+
+// Low-frequency panels load on first open, not with the homepage chunk.
+const EditItem = defineAsyncComponent(() => import('./components/EditItem/index.vue'))
+const AppStarter = defineAsyncComponent(() => import('./components/AppStarter/index.vue'))
+const NotePanel = defineAsyncComponent(() => import('./components/NotePanel/index.vue'))
 
 interface ItemGroup extends Panel.ItemIconGroup {
   sortStatus?: boolean
@@ -59,6 +64,7 @@ function openAccountSettings() {
 }
 const selectModeGroupId = ref<number | null>(null)
 const selectedItemIds = ref<number[]>([])
+const selectedIdSet = computed(() => new Set(selectedItemIds.value))
 
 function isSelectMode(itemGroup: ItemGroup) {
   return selectModeGroupId.value !== null && selectModeGroupId.value === itemGroup.id
@@ -207,27 +213,30 @@ function handWindowIframeIdLoad(payload: Event) {
   windowIframeIsLoad.value = false
 }
 
-function getList() {
-  // 获取组数据
-  getGroupList<Common.ListResponse<ItemGroup[]>>().then(({ code, data, msg }) => {
-    if (code === 0)
-      items.value = data.list
-    for (let i = 0; i < data.list.length; i++) {
-      const element = data.list[i]
-      if (element.id)
-        updateItemIconGroupByNet(i, element.id)
+let getListSeq = 0
+async function getList() {
+  // One groups request + one all-bookmarks request, regardless of how
+  // many groups exist (previously 1 + N requests, one per group).
+  const seq = ++getListSeq
+  const [groupRes, itemRes] = await Promise.all([
+    getGroupList<Common.ListResponse<ItemGroup[]>>(),
+    getListAll<Common.ListResponse<Panel.ItemInfo[]>>(),
+  ])
+  if (seq !== getListSeq || groupRes.code !== 0)
+    return
+  const groups = groupRes.data.list || []
+  const byGroup = new Map<number, Panel.ItemInfo[]>()
+  if (itemRes.code === 0) {
+    for (const item of itemRes.data.list || []) {
+      const list = byGroup.get(item.itemIconGroupId || 0) || []
+      list.push(item)
+      byGroup.set(item.itemIconGroupId || 0, list)
     }
-    filterItems.value = items.value
-    // console.log(items)
-  })
-}
-
-// 从后端获取组下面的图标
-function updateItemIconGroupByNet(itemIconGroupIndex: number, itemIconGroupId: number) {
-  getListByGroupId<Common.ListResponse<Panel.ItemInfo[]>>(itemIconGroupId).then((res) => {
-    if (res.code === 0)
-      items.value[itemIconGroupIndex].items = res.data.list
-  })
+  }
+  for (const group of groups)
+    group.items = byGroup.get(group.id as number) || []
+  items.value = groups
+  filterItems.value = items.value
 }
 
 function handleRightMenuSelect(key: string | number) {
@@ -409,7 +418,7 @@ function handleGroupDragEnd(event: { oldIndex?: number, newIndex?: number }) {
   })
 }
 
-function getDropdownMenuOptions() {
+const dropdownMenuOptions = computed(() => {
   if (dropdownMode.value === 'links' && currentRightSelectItem.value) {
     const hostOf = (url: string) => {
       try {
@@ -427,7 +436,7 @@ function getDropdownMenuOptions() {
       })),
     ]
   }
-  const dropdownMenuOptions = [
+  const options = [
     {
       label: t('iconItem.newWindowOpen'),
       key: 'newWindows',
@@ -436,7 +445,7 @@ function getDropdownMenuOptions() {
   ]
 
   if (currentRightSelectItem.value?.lanUrl) {
-    dropdownMenuOptions.push({
+    options.push({
       label: t('panelHome.openWanUrl'),
       key: 'openWanUrl',
     }, {
@@ -446,7 +455,7 @@ function getDropdownMenuOptions() {
   }
 
   currentRightSelectItem.value?.urls?.forEach((link, index) => {
-    dropdownMenuOptions.push({
+    options.push({
       label: `${t('iconItem.openAdditionalUrl')}: ${link.name || link.url}`,
       key: `additionalUrl:${index}`,
     })
@@ -457,13 +466,13 @@ function getDropdownMenuOptions() {
       .filter(group => group.id && group.id !== currentRightSelectItem.value?.itemIconGroupId)
       .map(group => ({ label: group.title || '', key: `moveTo:${group.id}` }))
     if (moveChildren.length) {
-      dropdownMenuOptions.push({
+      options.push({
         label: t('iconItem.moveToGroup'),
         key: 'moveToGroup',
         children: moveChildren,
       } as any)
     }
-    dropdownMenuOptions.push({
+    options.push({
       label: t('common.edit'),
       key: 'edit',
     }, {
@@ -472,8 +481,8 @@ function getDropdownMenuOptions() {
     })
   }
 
-  return dropdownMenuOptions
-}
+  return options
+})
 
 onMounted(() => {
   // 更新用户信息
@@ -527,9 +536,8 @@ function handleSetSortStatus(groupIndex: number, sortStatus: boolean) {
 
   // 并未保存排序重新更新数据
   if (!sortStatus) {
-    // 单独更新组
-    if (items.value[groupIndex] && items.value[groupIndex].id)
-      updateItemIconGroupByNet(groupIndex, items.value[groupIndex].id as number)
+    // 未保存排序则重新拉取恢复
+    getList()
   }
 }
 
@@ -603,7 +611,7 @@ function handleAddItem(itemIconGroupId?: number) {
           </div>
 
           <!-- 常用：点击最多的前 10 张快捷入口 -->
-          <div v-if="panelState.panelConfig.frequentGroupShow !== false && frequentItems.length && filterItems === items" class="item-list mt-[50px]">
+          <div v-if="panelState.panelConfig.frequentGroupShow !== false && frequentItems.length && filterItems === items" class="item-list group-section mt-[50px]">
             <div class="text-white text-xl font-extrabold mb-[20px] ml-[10px] flex items-center">
               <span class="text-shadow select-none">常用</span>
             </div>
@@ -634,7 +642,7 @@ function handleAddItem(itemIconGroupId?: number) {
           >
           <div
             v-for="(itemGroup, itemGroupIndex) in filterItems" :key="itemGroup.id || itemGroupIndex"
-            class="item-list mt-[50px]"
+            class="item-list group-section mt-[50px]"
             :class="itemGroup.sortStatus ? 'shadow-2xl border shadow-[0_0_30px_10px_rgba(0,0,0,0.3)]  p-[10px] rounded-2xl' : ''"
             @mouseenter="handleSetHoverStatus(itemGroupIndex, true)"
             @mouseleave="handleSetHoverStatus(itemGroupIndex, false)"
@@ -678,8 +686,8 @@ function handleAddItem(itemIconGroupId?: number) {
                   filter=".not-drag"
                   :disabled="!itemGroup.sortStatus"
                 >
-                  <div v-for="item, index in itemGroup.items" :key="index" class="relative" :class="isSelectMode(itemGroup) && selectedItemIds.includes(item.id as number) ? 'rounded-2xl outline outline-2 outline-emerald-400' : ''" :title="item.description" @contextmenu="(e) => handleContextMenu(e, itemGroupIndex, item)">
-                    <div v-if="isSelectMode(itemGroup)" class="pointer-events-none absolute left-[6px] top-[6px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2" :class="selectedItemIds.includes(item.id as number) ? 'border-emerald-400 bg-emerald-500 text-white' : 'border-white/80 bg-black/30 text-transparent'">
+                  <div v-for="item in itemGroup.items" :key="item.id" class="relative" :class="isSelectMode(itemGroup) && selectedIdSet.has(item.id as number) ? 'rounded-2xl outline outline-2 outline-emerald-400' : ''" :title="item.description" @contextmenu="(e) => handleContextMenu(e, itemGroupIndex, item)">
+                    <div v-if="isSelectMode(itemGroup)" class="pointer-events-none absolute left-[6px] top-[6px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2" :class="selectedIdSet.has(item.id as number) ? 'border-emerald-400 bg-emerald-500 text-white' : 'border-white/80 bg-black/30 text-transparent'">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9.5 18 20 6" /></svg>
                     </div>
                     <AppIcon
@@ -720,8 +728,8 @@ function handleAddItem(itemIconGroupId?: number) {
                   filter=".not-drag"
                   :disabled="!itemGroup.sortStatus"
                 >
-                  <div v-for="item, index in itemGroup.items" :key="index" class="relative" :class="isSelectMode(itemGroup) && selectedItemIds.includes(item.id as number) ? 'rounded-2xl outline outline-2 outline-emerald-400' : ''" :title="item.description" @contextmenu="(e) => handleContextMenu(e, itemGroupIndex, item)">
-                    <div v-if="isSelectMode(itemGroup)" class="pointer-events-none absolute left-[6px] top-[6px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2" :class="selectedItemIds.includes(item.id as number) ? 'border-emerald-400 bg-emerald-500 text-white' : 'border-white/80 bg-black/30 text-transparent'">
+                  <div v-for="item in itemGroup.items" :key="item.id" class="relative" :class="isSelectMode(itemGroup) && selectedIdSet.has(item.id as number) ? 'rounded-2xl outline outline-2 outline-emerald-400' : ''" :title="item.description" @contextmenu="(e) => handleContextMenu(e, itemGroupIndex, item)">
+                    <div v-if="isSelectMode(itemGroup)" class="pointer-events-none absolute left-[6px] top-[6px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2" :class="selectedIdSet.has(item.id as number) ? 'border-emerald-400 bg-emerald-500 text-white' : 'border-white/80 bg-black/30 text-transparent'">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9.5 18 20 6" /></svg>
                     </div>
                     <AppIcon
@@ -817,7 +825,7 @@ function handleAddItem(itemIconGroupId?: number) {
     <!-- 右键菜单 -->
     <NDropdown
       placement="bottom-start" trigger="manual" :x="dropdownMenuX" :y="dropdownMenuY"
-      :options="getDropdownMenuOptions()" :show="dropdownShow" :on-clickoutside="onClickoutside" @select="handleRightMenuSelect"
+      :options="dropdownMenuOptions" :show="dropdownShow" :on-clickoutside="onClickoutside" @select="handleRightMenuSelect"
     />
 
     <!-- 悬浮按钮 -->
@@ -911,6 +919,11 @@ body,
 html {
   overflow: hidden;
   background-color: rgb(54, 54, 54);
+}
+/* Off-screen groups skip layout/paint until scrolled near. */
+.group-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
 }
 .group-drag-ghost {
   opacity: 0.45;

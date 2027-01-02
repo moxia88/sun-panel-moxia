@@ -36,5 +36,6 @@ func InitItemIcon(router *gin.RouterGroup) {
 	rPublic := router.Group("", middleware.PublicModeInterceptor)
 	{
 		rPublic.POST("/panel/itemIcon/getListByGroupId", itemIcon.GetListByGroupId)
+		rPublic.POST("/panel/itemIcon/getListAll", itemIcon.GetListAll)
 	}
 }

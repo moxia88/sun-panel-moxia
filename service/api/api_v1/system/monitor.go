@@ -5,6 +5,7 @@ import (
 	"sun-panel/api/api_v1/common/apiReturn"
 	"sun-panel/global"
 	"sun-panel/lib/monitor"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -13,7 +14,11 @@ import (
 
 type MonitorApi struct{}
 
-const cacheSecond = 3
+// Serializes cache-miss sampling so concurrent pollers share one
+// 1-second CPU sample instead of each running their own.
+var monitorSampleMu sync.Mutex
+
+const cacheSecond = 5
 
 // 弃用
 func (a *MonitorApi) GetAll(c *gin.Context) {
@@ -26,7 +31,12 @@ func (a *MonitorApi) GetAll(c *gin.Context) {
 
 func (a *MonitorApi) GetCpuState(c *gin.Context) {
 	if v, ok := global.SystemMonitor.Get(global.SystemMonitor_CPU_INFO); ok {
-		global.Logger.Debugln("读取缓存的的CPU信息")
+		apiReturn.SuccessData(c, v)
+		return
+	}
+	monitorSampleMu.Lock()
+	defer monitorSampleMu.Unlock()
+	if v, ok := global.SystemMonitor.Get(global.SystemMonitor_CPU_INFO); ok {
 		apiReturn.SuccessData(c, v)
 		return
 	}
@@ -43,7 +53,6 @@ func (a *MonitorApi) GetCpuState(c *gin.Context) {
 
 func (a *MonitorApi) GetMemonyState(c *gin.Context) {
 	if v, ok := global.SystemMonitor.Get(global.SystemMonitor_MEMORY_INFO); ok {
-		global.Logger.Debugln("读取缓存的的RAM信息")
 		apiReturn.SuccessData(c, v)
 		return
 	}
@@ -70,7 +79,6 @@ func (a *MonitorApi) GetDiskStateByPath(c *gin.Context) {
 	cacheDiskName := global.SystemMonitor_DISK_INFO + req.Path
 
 	if v, ok := global.SystemMonitor.Get(cacheDiskName); ok {
-		global.Logger.Debugln("读取缓存的的DISK信息")
 		apiReturn.SuccessData(c, v)
 		return
 	}

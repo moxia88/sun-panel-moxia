@@ -28,7 +28,12 @@ func Fetch(src string) ([]byte, error) {
 		if !strings.HasPrefix(clean, "/uploads/") {
 			return nil, fmt.Errorf("invalid path")
 		}
-		return os.ReadFile("." + clean)
+		f, err := os.Open("." + clean)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		return io.ReadAll(io.LimitReader(f, 2*1024*1024))
 	}
 	if !strings.HasPrefix(src, "http://") && !strings.HasPrefix(src, "https://") {
 		return nil, fmt.Errorf("unsupported url")
@@ -64,6 +69,13 @@ func Extract(data []byte) (string, []string, error) {
 			data = png
 		} else if img := decodeICOBMP(data); img != nil {
 			return extractImage(img)
+		}
+	}
+	// Reject decompression bombs before allocating the full bitmap:
+	// a small compressed file can declare hundreds of megapixels.
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
+		if cfg.Width > 4096 || cfg.Height > 4096 || int64(cfg.Width)*int64(cfg.Height) > 16*1024*1024 {
+			return "", nil, fmt.Errorf("image too large: %dx%d", cfg.Width, cfg.Height)
 		}
 	}
 	img, _, err := image.Decode(bytes.NewReader(data))
@@ -239,9 +251,9 @@ func decodeICOBMP(data []byte) image.Image {
 	}
 	headerSize := int(best[0]) | int(best[1])<<8 | int(best[2])<<16 | int(best[3])<<24
 	width := int(int32(uint32(best[4]) | uint32(best[5])<<8 | uint32(best[6])<<16 | uint32(best[7])<<24))
-	height := int(int32(uint32(best[8]) | uint32(best[9])<<8 | uint32(best[10])<<16 | uint32(best[11])<<24)) / 2
+	height := int(int32(uint32(best[8])|uint32(best[9])<<8|uint32(best[10])<<16|uint32(best[11])<<24)) / 2
 	bpp := int(best[14]) | int(best[15])<<8
-	if width <= 0 || height <= 0 || bpp != 32 || headerSize < 40 {
+	if width <= 0 || height <= 0 || width > 1024 || height > 1024 || bpp != 32 || headerSize < 40 || headerSize > len(best) {
 		return nil
 	}
 	img := image.NewRGBA(image.Rect(0, 0, width, height))

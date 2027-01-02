@@ -53,15 +53,32 @@ export default defineConfig((env) => {
         },
       },
     },
+    esbuild: {
+      // terserOptions never applied (minify defaults to esbuild), so
+      // console.* shipped to production. Drop log/info/debug only.
+      pure: ['console.log', 'console.info', 'console.debug'],
+    },
     build: {
       reportCompressedSize: false,
       sourcemap: false,
       commonjsOptions: {
         ignoreTryCatch: false,
       },
-      terserOptions: {
-        compress: {
-          drop_console: true,
+      rollupOptions: {
+        output: {
+          // Stable vendor chunks: app updates no longer invalidate the
+          // cached Vue/Naive UI code in users' browsers.
+          manualChunks(id: string) {
+            if (!id.includes('node_modules'))
+              return undefined
+            if (id.includes('naive-ui') || id.includes('@css-render') || id.includes('vueuc') || id.includes('seemly') || id.includes('evtd') || id.includes('treemate'))
+              return 'vendor-naive'
+            if (id.includes('/vue/') || id.includes('@vue/') || id.includes('vue-router') || id.includes('pinia') || id.includes('vue-i18n') || id.includes('@intlify'))
+              return 'vendor-vue'
+            if (id.includes('pinyin-pro'))
+              return 'vendor-pinyin'
+            return undefined
+          },
         },
       },
     },

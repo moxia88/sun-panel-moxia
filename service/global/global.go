@@ -1,6 +1,8 @@
 package global
 
 import (
+	"os"
+	"strings"
 	"sun-panel/initialize/database"
 	"sun-panel/lib/cache"
 	"sun-panel/lib/cmn/systemSetting"
@@ -12,6 +14,13 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
+
+// LowResourceMode is enabled with SUN_PANEL_LOW_RESOURCE_MODE=true and
+// shrinks caches/pools/concurrency for NAS/soft-router class hardware.
+var LowResourceMode = func() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("SUN_PANEL_LOW_RESOURCE_MODE")))
+	return v == "true" || v == "1" || v == "yes"
+}()
 
 var (
 	ISDOCKER = ""      // 是否为docker模式运行

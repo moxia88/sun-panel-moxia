@@ -54,15 +54,38 @@ const updateClock = () => {
   updateCurrentDate()
 }
 
-const intervalId = setInterval(updateClock, 1000)
+let timer: ReturnType<typeof setTimeout> | null = null
+function schedule() {
+  if (timer)
+    clearTimeout(timer)
+  // Without seconds there is nothing to update more than once a minute;
+  // align to the next minute boundary. Hidden tabs skip entirely.
+  const now = new Date()
+  const delay = props.hideSecond
+    ? 60000 - (now.getSeconds() * 1000 + now.getMilliseconds()) + 50
+    : 1000 - now.getMilliseconds()
+  timer = setTimeout(() => {
+    if (!document.hidden)
+      updateClock()
+    schedule()
+  }, delay)
+}
+function onVisibility() {
+  if (!document.hidden)
+    updateClock()
+  schedule()
+}
 
 onMounted(() => {
   updateClock()
-  updateCurrentDate()
+  schedule()
+  document.addEventListener('visibilitychange', onVisibility)
 })
 
 onBeforeUnmount(() => {
-  clearInterval(intervalId)
+  if (timer)
+    clearTimeout(timer)
+  document.removeEventListener('visibilitychange', onVisibility)
 })
 </script>
 

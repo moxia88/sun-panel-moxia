@@ -216,7 +216,6 @@ func (t *LogStruct) Error(content ...string) {
 // 	return str
 // }
 
-// TODO(GgoCoder) 日志轮转
 func InitLogger(fileName string, level zapcore.LevelEnabler) *zap.SugaredLogger {
 	fileWriteSyncer := getLogWriter(fileName)
 	encoder := getEncoder()
@@ -232,10 +231,61 @@ func getEncoder() zapcore.Encoder {
 	return zapcore.NewConsoleEncoder(logConf)
 }
 
-func getLogWriter(fileName string) zapcore.WriteSyncer {
-	file, err := os.OpenFile(fileName, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0644)
+// rotatingWriter caps the run log at maxSize per file and keeps a few
+// generations, so a long-running container cannot fill the disk with logs.
+type rotatingWriter struct {
+	fileName string
+	maxSize  int64
+	keep     int
+	file     *os.File
+	size     int64
+}
+
+func (w *rotatingWriter) open() error {
+	f, err := os.OpenFile(w.fileName, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0644)
 	if err != nil {
+		return err
+	}
+	if st, err := f.Stat(); err == nil {
+		w.size = st.Size()
+	}
+	w.file = f
+	return nil
+}
+
+func (w *rotatingWriter) Write(p []byte) (int, error) {
+	if w.file == nil {
+		if err := w.open(); err != nil {
+			return 0, err
+		}
+	}
+	if w.size+int64(len(p)) > w.maxSize {
+		w.file.Close()
+		for i := w.keep - 1; i >= 1; i-- {
+			os.Rename(w.fileName+"."+string(rune('0'+i)), w.fileName+"."+string(rune('0'+i+1)))
+		}
+		os.Rename(w.fileName, w.fileName+".1")
+		w.size = 0
+		if err := w.open(); err != nil {
+			return 0, err
+		}
+	}
+	n, err := w.file.Write(p)
+	w.size += int64(n)
+	return n, err
+}
+
+func (w *rotatingWriter) Sync() error {
+	if w.file == nil {
+		return nil
+	}
+	return w.file.Sync()
+}
+
+func getLogWriter(fileName string) zapcore.WriteSyncer {
+	w := &rotatingWriter{fileName: fileName, maxSize: 5 << 20, keep: 3}
+	if err := w.open(); err != nil {
 		log.Panic("failed to create log file", fileName)
 	}
-	return zapcore.AddSync(file)
+	return zapcore.AddSync(w)
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -23,17 +22,16 @@ func SearchIconify(keyword string) ([]Icon, error) {
 	if keyword == "" {
 		return nil, errors.New("keyword is empty")
 	}
-	if cached, ok := searchCache.Load("iconify:" + keyword); ok {
-		entry := cached.(cacheEntry)
-		if time.Since(entry.at) < 10*time.Minute {
-			return entry.icons, nil
-		}
+	if entry, ok := searchCache.get("iconify:"+keyword, 10*time.Minute); ok {
+		return entry.icons, entry.err
 	}
-	client := iconifyClient()
+	client := sharedClient
 	searchURL := "https://api.iconify.design/search?query=" + url.QueryEscape(keyword) + "&limit=64"
 	body, err := fetchWithRetry(client, searchURL, 2*1024*1024)
 	if err != nil {
-		return nil, fmt.Errorf("Iconify 连接超时，已重试3次，请稍后再试或先用 igoutu")
+		err = fmt.Errorf("Iconify 连接超时，已重试3次，请稍后再试或先用 igoutu")
+		searchCache.put("iconify:"+keyword, cacheEntry{err: err, at: time.Now()})
+		return nil, err
 	}
 	var data struct {
 		Icons []string `json:"icons"`
@@ -80,22 +78,8 @@ func SearchIconify(keyword string) ([]Icon, error) {
 			result = append(result, icon)
 		}
 	}
-	searchCache.Store("iconify:"+keyword, cacheEntry{icons: result, at: time.Now()})
+	searchCache.put("iconify:"+keyword, cacheEntry{icons: result, at: time.Now()})
 	return result, nil
-}
-
-func iconifyClient() *http.Client {
-	transport := &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   5 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
-		TLSHandshakeTimeout:   10 * time.Second,
-		ResponseHeaderTimeout: 10 * time.Second,
-		MaxIdleConnsPerHost:   16,
-	}
-	return &http.Client{Timeout: 20 * time.Second, Transport: transport}
 }
 
 func fetchWithRetry(client *http.Client, rawURL string, maxBytes int64) ([]byte, error) {

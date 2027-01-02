@@ -2,9 +2,11 @@ package system
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sun-panel/api/api_v1/common/apiData/commonApiStructs"
@@ -22,9 +24,12 @@ import (
 
 type FileApi struct{}
 
+var imageNameRe = regexp.MustCompile(`[A-Za-z0-9._-]+\.(?:png|jpg|jpeg|gif|webp|svg|ico|bmp|avif)`)
+
 func (a *FileApi) UploadImg(c *gin.Context) {
 	userInfo, _ := base.GetCurrentUserInfo(c)
 	configUpload := global.Config.GetValueString("base", "source_path")
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 32<<20)
 	f, err := c.FormFile("imgfile")
 	if err != nil {
 		apiReturn.ErrorByCode(c, 1300)
@@ -41,7 +46,7 @@ func (a *FileApi) UploadImg(c *gin.Context) {
 			".ico",
 		}
 
-		if !cmn.InArray(agreeExts, fileExt) {
+		if !cmn.InArray(agreeExts, fileExt) || f.Size > 20<<20 {
 			apiReturn.ErrorByCode(c, 1301)
 			return
 		}
@@ -67,15 +72,21 @@ func (a *FileApi) UploadFiles(c *gin.Context) {
 	userInfo, _ := base.GetCurrentUserInfo(c)
 	configUpload := global.Config.GetValueString("base", "source_path")
 
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<20)
 	form, err := c.MultipartForm()
 	if err != nil {
 		apiReturn.ErrorByCode(c, 1300)
 		return
 	}
+	defer form.RemoveAll()
 	files := form.File["files[]"]
 	errFiles := []string{}
 	succMap := map[string]string{}
 	for _, f := range files {
+		if f.Size > 20<<20 {
+			errFiles = append(errFiles, f.Filename)
+			continue
+		}
 		fileExt := strings.ToLower(path.Ext(f.Filename))
 		fileName := cmn.Md5(fmt.Sprintf("%s%s", f.Filename, time.Now().String()))
 		fildDir := fmt.Sprintf("%s/%d/%d/%d/", configUpload, time.Now().Year(), time.Now().Month(), time.Now().Day())
@@ -104,8 +115,7 @@ func (a *FileApi) UploadFiles(c *gin.Context) {
 func (a *FileApi) GetList(c *gin.Context) {
 	list := []models.File{}
 	userInfo, _ := base.GetCurrentUserInfo(c)
-	var count int64
-	if err := global.Db.Order("created_at desc").Find(&list, "user_id=?", userInfo.ID).Count(&count).Error; err != nil {
+	if err := global.Db.Order("created_at desc").Find(&list, "user_id=?", userInfo.ID).Error; err != nil {
 		apiReturn.ErrorDatabase(c, err.Error())
 		return
 	}
@@ -135,9 +145,8 @@ func (a *FileApi) GetList(c *gin.Context) {
 			"kind":       fileKind(v.FileName, ext, size),
 		})
 	}
-	apiReturn.SuccessListData(c, data, count)
+	apiReturn.SuccessListData(c, data, int64(len(list)))
 }
-
 
 // normalizeWebPath turns any historical stored form ("./uploads/...",
 // "uploads/...", "/uploads/...") into a root-relative URL ("/uploads/...").
@@ -266,6 +275,13 @@ func (a *FileApi) CleanupUnusedIcons(c *gin.Context) {
 	collect(scope(global.Db.Model(&models.Notice{})), "content")
 	collect(scope(global.Db.Model(&models.Notice{})), "url")
 	joined := strings.ReplaceAll(strings.Join(refs, "\n"), "\\", "/")
+	// Extract every referenced image basename once into a set. The old
+	// per-candidate strings.Contains over the whole joined blob was
+	// O(candidates x references) — quadratic on large libraries.
+	referenced := map[string]bool{}
+	for _, m := range imageNameRe.FindAllString(joined, -1) {
+		referenced[m] = true
+	}
 
 	uploadRoot := filepath.Clean(global.Config.GetValueString("base", "source_path"))
 	uploadRootAbs, _ := filepath.Abs(uploadRoot)
@@ -385,7 +401,7 @@ func (a *FileApi) CleanupUnusedIcons(c *gin.Context) {
 	usedCount := 0
 	for _, key := range order {
 		item := candidates[key]
-		if strings.Contains(joined, filepath.Base(item.Path)) {
+		if referenced[filepath.Base(item.Path)] {
 			usedCount++
 			continue
 		}

@@ -18,6 +18,7 @@ import (
 	"sun-panel/lib/sucaiIcons"
 	"sun-panel/models"
 	"sun-panel/models/datatype"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -169,12 +170,18 @@ func (a *ItemIcon) AddMultiple(c *gin.Context) {
 	}
 
 	if len(req) > 0 {
-		if err := global.Db.Create(&req).Error; err != nil {
+		// Batched inserts stay under SQLite's bound-variable limit on
+		// multi-thousand bookmark imports; one transaction keeps the
+		// import atomic.
+		err := global.Db.Transaction(func(tx *gorm.DB) error {
+			return tx.CreateInBatches(&req, 200).Error
+		})
+		if err != nil {
 			apiReturn.ErrorDatabase(c, err.Error())
 			return
 		}
 	}
-	apiReturn.SuccessData(c, req)
+	apiReturn.SuccessData(c, gin.H{"count": len(req)})
 }
 
 func (a *ItemIcon) GetListByGroupId(c *gin.Context) {
@@ -194,6 +201,21 @@ func (a *ItemIcon) GetListByGroupId(c *gin.Context) {
 		decodeItemIcon(&itemIcons[i])
 	}
 	apiReturn.SuccessListData(c, itemIcons, 0)
+}
+
+// GetListAll returns every bookmark of the current user in one query so
+// the homepage needs a single request instead of one per group.
+func (a *ItemIcon) GetListAll(c *gin.Context) {
+	userInfo, _ := base.GetCurrentUserInfo(c)
+	itemIcons := []models.ItemIcon{}
+	if err := global.Db.Order("item_icon_group_id, sort, created_at").Find(&itemIcons, "user_id=?", userInfo.ID).Error; err != nil {
+		apiReturn.ErrorDatabase(c, err.Error())
+		return
+	}
+	for i := range itemIcons {
+		decodeItemIcon(&itemIcons[i])
+	}
+	apiReturn.SuccessListData(c, itemIcons, int64(len(itemIcons)))
 }
 
 func (a *ItemIcon) Deletes(c *gin.Context) {
@@ -220,8 +242,26 @@ func (a *ItemIcon) SaveSort(c *gin.Context) {
 
 	userInfo, _ := base.GetCurrentUserInfo(c)
 	transactionErr := global.Db.Transaction(func(tx *gorm.DB) error {
-		for _, v := range req.SortItems {
-			if err := tx.Model(&models.ItemIcon{}).Where("user_id=? AND id=? AND item_icon_group_id=?", userInfo.ID, v.Id, req.ItemIconGroupId).Update("sort", v.Sort).Error; err != nil {
+		// One CASE update per chunk instead of one UPDATE per card.
+		for start := 0; start < len(req.SortItems); start += 200 {
+			end := start + 200
+			if end > len(req.SortItems) {
+				end = len(req.SortItems)
+			}
+			chunk := req.SortItems[start:end]
+			caseSQL := "CASE id"
+			args := []interface{}{}
+			ids := make([]uint, 0, len(chunk))
+			for _, v := range chunk {
+				caseSQL += " WHEN ? THEN ?"
+				args = append(args, v.Id, v.Sort)
+				ids = append(ids, v.Id)
+			}
+			caseSQL += " ELSE sort END"
+			args = append(args, userInfo.ID, req.ItemIconGroupId, ids)
+			if err := tx.Model(&models.ItemIcon{}).
+				Where("user_id=? AND item_icon_group_id=? AND id IN ?", args[len(args)-3], args[len(args)-2], ids).
+				Update("sort", gorm.Expr(caseSQL, args[:len(args)-3]...)).Error; err != nil {
 				return err
 			}
 		}
@@ -393,7 +433,6 @@ func (a *ItemIcon) DownloadSiteFavicon(c *gin.Context) {
 	})
 }
 
-
 // GetIconColors extracts dominant/palette colours from an icon on the
 // server, for cross-origin icons the browser canvas cannot read.
 func (a *ItemIcon) GetIconColors(c *gin.Context) {
@@ -416,8 +455,6 @@ func (a *ItemIcon) GetIconColors(c *gin.Context) {
 	}
 	apiReturn.SuccessData(c, gin.H{"dominant": dominant, "palette": palette})
 }
-
-
 
 // CheckDuplicate lists the user's existing cards whose primary/alternate
 // link shares the given URL's hostname (www. stripped), so the UI can warn
@@ -635,9 +672,9 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 	}
 
 	type outcome struct {
-		item  models.ItemIcon
-		icon  string
-		err   error
+		item models.ItemIcon
+		icon string
+		err  error
 	}
 	// De-duplicate by host so mirror cards share one fetch.
 	hosts := map[string][]models.ItemIcon{}
@@ -656,25 +693,47 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 		}
 		hosts[host] = append(hosts[host], it)
 	}
-	sem := make(chan struct{}, 8)
-	done := make(chan outcome, len(order))
-	for _, host := range order {
-		go func(host string) {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			first := hosts[host][0]
-			u := first.Url
-			if u == "" {
-				u = first.LanUrl
-			}
-			icon, err := fetchAndCacheFavicon(userInfo.ID, u)
-			done <- outcome{item: first, icon: icon, err: err}
-		}(host)
+	workers := 8
+	if global.LowResourceMode {
+		workers = 4
 	}
+	if workers > len(order) {
+		workers = len(order)
+	}
+	done := make(chan outcome, len(order))
+	hostCh := make(chan string)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for host := range hostCh {
+				first := hosts[host][0]
+				u := first.Url
+				if u == "" {
+					u = first.LanUrl
+				}
+				icon, err := fetchAndCacheFavicon(userInfo.ID, u)
+				done <- outcome{item: first, icon: icon, err: err}
+			}
+		}()
+	}
+	for _, host := range order {
+		hostCh <- host
+	}
+	close(hostCh)
+	wg.Wait()
+	close(done)
 	filled, failed := 0, 0
 	failedTitles := []string{}
-	for range order {
-		o := <-done
+	// Collect first, then write all icon updates in one transaction
+	// instead of one fsync-bound update per card.
+	outcomes := []outcome{}
+	for o := range done {
+		outcomes = append(outcomes, o)
+	}
+	tx := global.Db.Begin()
+	for _, o := range outcomes {
 		host := o.item.Url
 		if host == "" {
 			host = o.item.LanUrl
@@ -693,13 +752,14 @@ func (a *ItemIcon) FillMissingIcons(c *gin.Context) {
 			it.Icon.ItemType = 2
 			it.Icon.Src = o.icon
 			normalizeItemIcon(&it)
-			if err := global.Db.Model(&models.ItemIcon{}).Where("id=? AND user_id=?", it.ID, userInfo.ID).Update("IconJson", it.IconJson).Error; err != nil {
+			if err := tx.Model(&models.ItemIcon{}).Where("id=? AND user_id=?", it.ID, userInfo.ID).Update("IconJson", it.IconJson).Error; err != nil {
 				failed++
 				continue
 			}
 			filled++
 		}
 	}
+	tx.Commit()
 	result["filled"] = filled
 	result["failed"] = failed
 	result["failedTitles"] = failedTitles

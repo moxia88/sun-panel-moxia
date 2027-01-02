@@ -89,7 +89,7 @@ func InitApp() error {
 	// 其他的初始化
 	global.VerifyCodeCachePool = other.InitVerifyCodeCachePool()
 	global.SystemSetting = systemSettingCache.InItSystemSettingCache()
-	global.SystemMonitor = global.NewCache[interface{}](5*time.Hour, -1, "systemMonitorCache")
+	global.SystemMonitor = global.NewCache[interface{}](5*time.Hour, 10*time.Minute, "systemMonitorCache")
 
 	return nil
 }

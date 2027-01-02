@@ -28,6 +28,13 @@ export function getListByGroupId<T>(itemIconGroupId: number | undefined) {
   })
 }
 
+export function getListAll<T>() {
+  return post<T>({
+    url: '/panel/itemIcon/getListAll',
+    data: {},
+  })
+}
+
 export function deletes<T>(ids: number[]) {
   return post<T>({
     url: '/panel/itemIcon/deletes',

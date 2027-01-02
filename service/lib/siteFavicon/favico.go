@@ -201,12 +201,20 @@ type probeResult struct {
 }
 
 func probeAll(candidates []string) []probeResult {
+	// A page can declare dozens of icon links; probing all of them is
+	// wasted bandwidth. The first entries are the largest/best ones.
+	if len(candidates) > 12 {
+		candidates = candidates[:12]
+	}
 	results := make([]probeResult, len(candidates))
+	sem := make(chan struct{}, 6)
 	var wg sync.WaitGroup
 	for i, candidate := range candidates {
 		wg.Add(1)
 		go func(index int, candidateURL string) {
 			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
 			hash, state := probeImage(candidateURL)
 			results[index] = probeResult{hash: hash, state: state}
 		}(i, candidate)

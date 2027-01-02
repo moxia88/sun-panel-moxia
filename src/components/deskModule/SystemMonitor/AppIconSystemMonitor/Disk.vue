@@ -27,7 +27,20 @@ function formatdiskToByte(v: number): number {
   return v
 }
 
+let inFlight = false
 async function getData() {
+  if (inFlight || document.hidden)
+    return
+  inFlight = true
+  try {
+    await fetchData()
+  }
+  finally {
+    inFlight = false
+  }
+}
+
+async function fetchData() {
   try {
     const { data, code } = await getDiskStateByPath<SystemMonitor.DiskInfo>(props.path)
     if (code === 0)

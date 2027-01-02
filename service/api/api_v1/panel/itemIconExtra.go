@@ -11,6 +11,7 @@ import (
 	"sun-panel/global"
 	"sun-panel/models"
 	"sun-panel/models/datatype"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -73,6 +74,18 @@ func probeLink(client *http.Client, rawURL string) (int, string, error) {
 }
 
 // CheckLinks probes every primary/alternate link of the current user.
+// Shared client: a fresh Transport per check leaked idle connections.
+var linkCheckClient = &http.Client{
+	Timeout: 8 * time.Second,
+	Transport: &http.Transport{
+		Proxy:               http.ProxyFromEnvironment,
+		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true}, // LAN/self-signed panels
+		MaxIdleConns:        64,
+		MaxIdleConnsPerHost: 4,
+		IdleConnTimeout:     90 * time.Second,
+	},
+}
+
 func (a *ItemIcon) CheckLinks(c *gin.Context) {
 	userInfo, _ := base.GetCurrentUserInfo(c)
 	var items []models.ItemIcon
@@ -97,31 +110,40 @@ func (a *ItemIcon) CheckLinks(c *gin.Context) {
 			}
 		}
 	}
-	client := &http.Client{
-		Timeout: 8 * time.Second,
-		Transport: &http.Transport{
-			Proxy:           http.ProxyFromEnvironment,
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, // LAN/self-signed panels
-		},
+	client := linkCheckClient
+	workers := 16
+	if global.LowResourceMode {
+		workers = 8
 	}
-	sem := make(chan struct{}, 16)
+	if workers > len(jobs) {
+		workers = len(jobs)
+	}
 	done := make(chan linkCheckResult, len(jobs))
-	for _, j := range jobs {
-		go func(j job) {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			start := time.Now()
-			status, final, err := probeLink(client, j.url)
-			ms := time.Since(start).Milliseconds()
-			r := linkCheckResult{ItemId: j.item.ID, Title: j.item.Title, Name: j.name, Url: j.url, Status: status, Ms: ms, FinalUrl: final}
-			if err != nil {
-				r.Error = err.Error()
+	jobCh := make(chan job)
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobCh {
+				start := time.Now()
+				status, final, err := probeLink(client, j.url)
+				ms := time.Since(start).Milliseconds()
+				r := linkCheckResult{ItemId: j.item.ID, Title: j.item.Title, Name: j.name, Url: j.url, Status: status, Ms: ms, FinalUrl: final}
+				if err != nil {
+					r.Error = err.Error()
+				}
+				r.Ok = err == nil && status > 0 && status < 400
+				r.Slow = r.Ok && ms > 3000
+				done <- r
 			}
-			r.Ok = err == nil && status > 0 && status < 400
-			r.Slow = r.Ok && ms > 3000
-			done <- r
-		}(j)
+		}()
 	}
+	for _, j := range jobs {
+		jobCh <- j
+	}
+	close(jobCh)
+	wg.Wait()
 	results := make([]linkCheckResult, 0, len(jobs))
 	for range jobs {
 		results = append(results, <-done)
@@ -152,9 +174,9 @@ func normalizedHost(rawURL string) string {
 }
 
 type duplicateGroup struct {
-	Host  string             `json:"host"`
-	Items []duplicateItem    `json:"items"`
-	raw   []models.ItemIcon  `json:"-"`
+	Host  string            `json:"host"`
+	Items []duplicateItem   `json:"items"`
+	raw   []models.ItemIcon `json:"-"`
 }
 type duplicateItem struct {
 	Id              uint   `json:"id"`

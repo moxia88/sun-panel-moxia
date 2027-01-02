@@ -15,7 +15,7 @@ type User struct {
 	Role         int    `gorm:"type:int(11)" json:"role"`                                                                           // 角色 1.管理员 2.普通用户
 	Mail         string `gorm:"type:varchar(50)" json:"mail"`                                                                       // 邮箱
 	ReferralCode string `gorm:"type:varchar(10)" json:"referralCode"`                                                               // 推荐码
-	Token        string `gorm:"type:varchar(32)" json:"token"`
+	Token        string `gorm:"type:varchar(32);index" json:"token"`
 
 	UserId uint `gorm:"-"  json:"userId"`
 }
